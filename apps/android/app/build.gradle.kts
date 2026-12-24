@@ -13,6 +13,18 @@ val supabase = Properties().apply {
     if (archivo.exists()) archivo.inputStream().use { load(it) }
 }
 
+// Firma del APK de entrega: de keystore.properties (fuera de git) o, en la integración continua, de variables de entorno.
+val firma = Properties().apply {
+    val archivo = rootProject.file("keystore.properties")
+    if (archivo.exists()) archivo.inputStream().use { load(it) }
+}
+fun datoDeFirma(clave: String, entorno: String): String? = firma.getProperty(clave) ?: System.getenv(entorno)
+val archivoDeFirma = datoDeFirma("storeFile", "RT_KEYSTORE")?.let { rootProject.file(it) }
+
+// Versión de la entrega: ./gradlew apkDeEntrega -PnombreVersion=1.0.0 -PcodigoVersion=11
+val nombreVersion = findProperty("nombreVersion") as String?
+val codigoVersion = (findProperty("codigoVersion") as String?)?.toInt()
+
 // Número de sprint que se escribe en el nombre del APK de prueba: ./gradlew apkDePrueba -Psprint=2
 val sprint = (findProperty("sprint") as String?) ?: "2"
 
@@ -28,11 +40,22 @@ android {
         applicationId = "pe.rutatecnica.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.10.0-sprint$sprint"
+        versionCode = codigoVersion ?: 10
+        versionName = nombreVersion ?: "0.10.0-sprint$sprint"
 
         buildConfigField("String", "SUPABASE_URL", "\"${supabase.getProperty("supabase.url", "").trim()}\"")
         buildConfigField("String", "SUPABASE_CLAVE", "\"${supabase.getProperty("supabase.clave", "").trim()}\"")
+    }
+
+    signingConfigs {
+        if (archivoDeFirma != null && archivoDeFirma.exists()) {
+            create("entrega") {
+                storeFile = archivoDeFirma
+                storePassword = datoDeFirma("storePassword", "RT_KEYSTORE_CLAVE")
+                keyAlias = datoDeFirma("keyAlias", "RT_ALIAS")
+                keyPassword = datoDeFirma("keyPassword", "RT_ALIAS_CLAVE")
+            }
+        }
     }
 
     buildTypes {
@@ -40,6 +63,8 @@ android {
             optimization {
                 enable = false
             }
+            // Sin keystore no hay APK de entrega: es mejor fallar que publicar uno sin firmar.
+            signingConfigs.findByName("entrega")?.let { signingConfig = it }
         }
     }
     compileOptions {
@@ -74,6 +99,20 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.kotlinx.coroutines.test)
+}
+
+// US-042: APK firmado de entrega en <proyecto>/apk/ruta-tecnica-<versión>.apk
+if (gradle.startParameter.taskNames.any { it.endsWith("apkDeEntrega") }) {
+    check(archivoDeFirma?.exists() == true) { "Falta la firma: crea keystore.properties o define RT_KEYSTORE." }
+    check(nombreVersion != null) { "Indica la versión: -PnombreVersion=1.0.0 -PcodigoVersion=11" }
+}
+tasks.register<Copy>("apkDeEntrega") {
+    group = "distribution"
+    description = "Compila el APK firmado de entrega y lo copia a apk/."
+    dependsOn("assembleRelease")
+    from(layout.buildDirectory.file("outputs/apk/release/app-release.apk"))
+    into(rootProject.file("../../apk"))
+    rename("app-release.apk", "ruta-tecnica-${nombreVersion ?: "sin-version"}.apk")
 }
 
 // US-052: un solo comando deja un APK instalable en <proyecto>/apk/ para probar en un teléfono real.

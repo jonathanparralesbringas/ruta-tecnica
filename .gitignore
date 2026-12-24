@@ -15,3 +15,6 @@ local.properties
 supabase.properties
 *.apk
 apk/
+
+keystore.properties
+apps/android/build/
