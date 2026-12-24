@@ -271,3 +271,30 @@ describe('avisos, incidentes y tablero de demostración', () => {
     });
   });
 });
+
+describe('repositorio de demostración · comentarios y mapa', () => {
+  it('un comentario nuevo queda con el autor de la sesión y se valida', async () => {
+    const repo = crearRepositorioDemo(SUPERVISOR);
+    await repo.agregarComentario('o3', '  Todo conforme  ');
+    const d = await repo.obtenerOrden('o3');
+    const ultimo = d.comentarios.at(-1)!;
+    expect(ultimo.texto).toBe('Todo conforme');
+    expect(ultimo.autorNombre).toBe(SUPERVISOR.perfil.nombreCompleto);
+    await expect(repo.agregarComentario('o3', '   ')).rejects.toBeInstanceOf(ErrorDatos);
+    await expect(repo.agregarComentario('o3', 'x'.repeat(1001))).rejects.toBeInstanceOf(ErrorDatos);
+  });
+
+  it('el mapa del día separa los sitios con y sin ubicación', async () => {
+    const repo = crearRepositorioDemo(SUPERVISOR);
+    const creada = await repo.crearOrden(orden({ programadaPara: '2027-03-10T09:00' }));
+    const sin = await repo.crearOrden(
+      orden({ clienteId: 'c3', sitioId: 's3', programadaPara: '2027-03-10T10:00' }),
+    );
+    const m = await repo.mapaDelDia('2027-03-10');
+    expect(m.ordenes.some((o) => o.id === creada.id)).toBe(true);
+    expect(m.ordenes.every((o) => Number.isFinite(o.latitud))).toBe(true);
+    expect(m.sinCoordenadas + m.ordenes.length).toBe(2);
+    expect(sin.id).toBeTruthy();
+    expect((await repo.mapaDelDia('2030-01-01')).ordenes).toHaveLength(0);
+  });
+});

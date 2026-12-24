@@ -524,3 +524,52 @@ class ConflictosYAvisosTest {
         assertTrue(n.mostrados.isEmpty())
     }
 }
+
+class ComentariosTest {
+    private val api = EjecucionFalsa()
+    private val cola = ColaEnMemoria()
+    private val archivos = ArchivosEnMemoria()
+    private var ids = 0
+    private val servicioCola = ServicioCola(cola, archivos, { "u1" }, { })
+    private val servicio = ServicioEjecucion({ "t" }, api, null, servicioCola, { "id${++ids}" }, { Instant.parse("2027-01-04T15:00:00Z") })
+    private val procesador = ProcesadorCola({ "t" }, api, cola, archivos, { Instant.parse("2027-01-04T15:00:00Z") }, { it })
+
+    @Test fun `con internet el comentario va directo y se limpia`() = runTest {
+        val r = servicio.comentar("o1", "  Llegué  ")
+        assertTrue(r is Resultado.Ok && !r.pendiente)
+        assertEquals(listOf("Llegué"), api.comentariosEnviados)
+        assertTrue(servicio.comentariosPendientes("o1").isEmpty())
+    }
+
+    @Test fun `sin internet queda por enviar, se ve en la orden y se envia una sola vez al volver`() = runTest {
+        api.error = ErrorApi(TipoErrorApi.RED)
+        val r = servicio.comentar("o1", "Sin señal en el sótano")
+        assertTrue(r is Resultado.Ok && r.pendiente)
+        assertEquals(listOf("Sin señal en el sótano"), servicio.comentariosPendientes("o1").map { it.texto })
+        assertTrue(servicio.comentariosPendientes("o2").isEmpty())
+        api.error = null
+        assertEquals(1, procesador.procesar("u1").enviadas)
+        assertEquals(listOf("Sin señal en el sótano"), api.comentariosEnviados)
+        assertTrue(servicio.comentariosPendientes("o1").isEmpty())
+        assertEquals(0, procesador.procesar("u1").enviadas)
+        assertEquals(1, api.comentariosEnviados.size)
+    }
+
+    @Test fun `no acepta comentarios vacios ni demasiado largos`() = runTest {
+        assertEquals(MensajesEjecucion.COMENTARIO_VACIO, (servicio.comentar("o1", "   ") as Resultado.Error).mensaje)
+        assertEquals(MensajesEjecucion.COMENTARIO_LARGO, (servicio.comentar("o1", "x".repeat(1001)) as Resultado.Error).mensaje)
+        assertTrue(api.comentariosEnviados.isEmpty())
+    }
+
+    @Test fun `la agenda con 500 ordenes y cambios pendientes se arma rapido`() = runTest {
+        val ordenes = (1..500).map { orden("o$it", it.toLong(), "2027-01-04T14:00:00Z") }
+        api.error = ErrorApi(TipoErrorApi.RED)
+        repeat(50) { servicio.guardarNotas("o${it + 1}", "nota $it") }
+        val t0 = System.nanoTime()
+        val resultado = servicioCola.superponerOrdenes(ordenes)
+        val ms = (System.nanoTime() - t0) / 1_000_000
+        assertEquals(500, resultado.size)
+        assertEquals("nota 0", resultado.first { it.id == "o1" }.notasTecnico)
+        assertTrue("tardó $ms ms", ms < 2000)
+    }
+}

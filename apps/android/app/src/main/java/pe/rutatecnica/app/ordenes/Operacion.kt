@@ -75,6 +75,10 @@ sealed interface Operacion {
         override val descripcion get() = "Incidente: ${motivo.take(40)}${if (motivo.length > 40) "…" else ""}"
     }
 
+    data class Comentar(override val ordenId: String, val comentarioId: String, val texto: String) : Operacion {
+        override val descripcion get() = "Comentario: ${texto.take(40)}${if (texto.length > 40) "…" else ""}"
+    }
+
     /** Fotos y firmas pesan: se envían aparte, en segundo plano. */
     val esArchivo: Boolean get() = this is SubirFoto || this is SubirFirma
 
@@ -137,6 +141,7 @@ object CodecCola {
             is Operacion.AgregarMaterial -> Dto("material+", o.ordenId, id = o.materialId, nombre = o.nombre, cantidad = o.cantidad, unidad = o.unidad)
             is Operacion.QuitarMaterial -> Dto("material-", o.ordenId, id = o.materialId)
             is Operacion.ReportarIncidente -> Dto("incidente", o.ordenId, id = o.incidenteId, texto = o.motivo)
+            is Operacion.Comentar -> Dto("comentario", o.ordenId, id = o.comentarioId, texto = o.texto)
             is Operacion.SubirFoto -> Dto("foto", o.ordenId, id = o.evidenciaId, etiqueta = o.etiqueta.clave, archivo = o.archivo, empresaId = o.empresaId, userId = o.userId, instante = o.tomadaEn.toString())
             is Operacion.SubirFirma -> Dto("firma", o.ordenId, id = o.evidenciaId, nombre = o.firmante, archivo = o.archivo, empresaId = o.empresaId, userId = o.userId)
         },
@@ -157,6 +162,7 @@ object CodecCola {
             "material+" -> Operacion.AgregarMaterial(d.ordenId, d.id!!, d.nombre!!, d.cantidad!!, d.unidad)
             "material-" -> Operacion.QuitarMaterial(d.ordenId, d.id!!)
             "incidente" -> Operacion.ReportarIncidente(d.ordenId, d.id!!, d.texto!!)
+            "comentario" -> Operacion.Comentar(d.ordenId, d.id!!, d.texto!!)
             "foto" -> Operacion.SubirFoto(d.ordenId, d.id!!, EtiquetaFoto.deClave(d.etiqueta!!)!!, d.archivo!!, d.empresaId!!, d.userId!!, Instant.parse(d.instante!!))
             "firma" -> Operacion.SubirFirma(d.ordenId, d.id!!, d.nombre!!, d.archivo!!, d.empresaId!!, d.userId!!)
             else -> null

@@ -45,6 +45,9 @@ data class EstadoDetalle(
     /** Fotos y firma ya tomadas que esperan para subirse (se envían solas con internet). */
     val fotosPendientes: List<FotoPendiente> = emptyList(),
     val firmaPendiente: FirmaPendiente? = null,
+    /** Lo que ya escribieron la coordinación y el técnico en la orden, y lo que espera para enviarse. */
+    val comentarios: List<pe.rutatecnica.app.red.ComentarioApp> = emptyList(),
+    val comentariosPendientes: List<pe.rutatecnica.app.ordenes.ComentarioPendiente> = emptyList(),
     /** Lo que hay escrito en «motivo para completar sin firma» (puede no estar guardado todavía). */
     val motivoSinFirma: String = "",
     val motivoSinFirmaGuardado: String = "",
@@ -116,6 +119,8 @@ class ModeloDetalle(
             val materiales = servicio.materiales(ordenId)
             val fotos = servicio.fotos(ordenId)
             val firma = servicio.firma(ordenId)
+            val comentarios = servicio.comentarios(ordenId)
+            val comentariosEnCola = servicio.comentariosPendientes(ordenId)
             val primerError = listOf(pasos, materiales, fotos, firma).filterIsInstance<Resultado.Error>().firstOrNull()
             if (pasos is Resultado.Ok && materiales is Resultado.Ok) servicio.recordar(ordenId, pasos.valor, materiales.valor)
             val fotosEnCola = servicio.fotosPendientes(ordenId)
@@ -124,7 +129,7 @@ class ModeloDetalle(
                 val copia = servicio.detalleLocal(ordenId)
                 if (copia != null) {
                     val d = servicio.superponer(ordenId, copia.pasos, copia.materiales)
-                    actualizar { copy(cargando = false, pasos = d.pasos, materiales = d.materiales, fotosPendientes = fotosEnCola, firmaPendiente = firmaEnCola, sinConexion = true, error = null) }
+                    actualizar { copy(cargando = false, pasos = d.pasos, materiales = d.materiales, fotosPendientes = fotosEnCola, firmaPendiente = firmaEnCola, comentariosPendientes = comentariosEnCola, sinConexion = true, error = null) }
                     return@launch
                 }
             }
@@ -138,6 +143,8 @@ class ModeloDetalle(
                     firmaPendiente = firmaEnCola,
                     fotos = (fotos as? Resultado.Ok)?.valor ?: this.fotos,
                     firma = (firma as? Resultado.Ok)?.valor ?: this.firma,
+                    comentarios = (comentarios as? Resultado.Ok)?.valor ?: this.comentarios,
+                    comentariosPendientes = comentariosEnCola,
                     sinConexion = false,
                     error = primerError?.mensaje,
                     sesionCaducada = sesionCaducada || primerError?.sesionCaducada == true,
@@ -221,6 +228,22 @@ class ModeloDetalle(
                 is Resultado.Ok -> {
                     actualizar { copy(ocupado = false, aviso = avisoPendiente("Avisamos al supervisor.", r.pendiente)) }
                     alTerminar()
+                }
+                is Resultado.Error -> fallo(r)
+            }
+        }
+    }
+
+    /** Escribe un comentario en la orden; sin internet se envía solo. */
+    fun comentar(texto: String, alTerminar: () -> Unit = {}) {
+        if (_estado.value.ocupado) return
+        actualizar { copy(ocupado = true, error = null, aviso = null) }
+        viewModelScope.launch {
+            when (val r = servicio.comentar(ordenId, texto)) {
+                is Resultado.Ok -> {
+                    actualizar { copy(ocupado = false, aviso = avisoPendiente("Comentario enviado.", r.pendiente)) }
+                    alTerminar()
+                    cargar(silencioso = true)
                 }
                 is Resultado.Error -> fallo(r)
             }

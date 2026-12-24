@@ -467,7 +467,7 @@ export function crearRepositorioSupabase(
       const fila = data as unknown as Fila;
       const sitio = (fila.sitios ?? {}) as Fila;
       const eventos = Array.isArray(fila.eventos_orden) ? (fila.eventos_orden as Fila[]) : [];
-      const [pasos, materiales, evidencias, incidentes] = await Promise.all([
+      const [pasos, materiales, evidencias, incidentes, comentarios] = await Promise.all([
         cliente
           .from('orden_pasos')
           .select('id, orden, descripcion, obligatorio, resultado, observacion')
@@ -492,8 +492,13 @@ export function crearRepositorioSupabase(
           )
           .eq('orden_id', id)
           .order('creado_en'),
+        cliente
+          .from('comentarios')
+          .select('id, texto, creado_en, autor:perfiles!autor_id(nombre_completo)')
+          .eq('orden_id', id)
+          .order('creado_en'),
       ]);
-      for (const r of [pasos, materiales, evidencias, incidentes])
+      for (const r of [pasos, materiales, evidencias, incidentes, comentarios])
         if (r.error) throw traducirError(r.error);
       const filasEv = (evidencias.data ?? []) as unknown as Fila[];
       const urls = await direcciones(
@@ -518,6 +523,54 @@ export function crearRepositorioSupabase(
           creadoEn: String(f.creado_en),
           resueltoEn: s(f.resuelto_en),
           resueltoPorNombre: nombreDe(f.resolutor),
+        })),
+        comentarios: ((comentarios.data ?? []) as unknown as Fila[]).map((f) => ({
+          id: String(f.id),
+          autorNombre: nombreDe(f.autor),
+          texto: String(f.texto),
+          creadoEn: String(f.creado_en),
+        })),
+      };
+    },
+    async agregarComentario(ordenId, texto) {
+      const limpio = texto.trim();
+      if (limpio.length === 0)
+        throw new ErrorDatos('validacion', 'Escribe el comentario.', {
+          texto: 'Escribe el comentario.',
+        });
+      if (limpio.length > 1000)
+        throw new ErrorDatos('validacion', 'El comentario es muy largo (máximo 1000).', {
+          texto: 'El comentario es muy largo (máximo 1000).',
+        });
+      const { error } = await cliente
+        .from('comentarios')
+        .insert({ orden_id: ordenId, texto: limpio });
+      if (error) throw traducirError(error);
+    },
+    async mapaDelDia(dia) {
+      const { data, error } = await cliente.rpc('mapa_del_dia', { p_dia: dia });
+      if (error) throw traducirError(error);
+      const m = (data ?? {}) as Fila;
+      const lista = (k: string) => (Array.isArray(m[k]) ? (m[k] as Fila[]) : []);
+      return {
+        sinCoordenadas: Number(m.sin_coordenadas ?? 0),
+        ordenes: lista('ordenes').map((f) => ({
+          id: String(f.id),
+          numero: Number(f.numero),
+          estado: String(f.estado) as EstadoOrden,
+          cliente: String(f.cliente),
+          sitio: String(f.sitio),
+          latitud: Number(f.latitud),
+          longitud: Number(f.longitud),
+          tecnico: s(f.tecnico),
+        })),
+        tecnicos: lista('tecnicos').map((f) => ({
+          id: String(f.id),
+          nombre: String(f.nombre),
+          latitud: Number(f.latitud),
+          longitud: Number(f.longitud),
+          cuando: String(f.cuando),
+          ordenNumero: Number(f.orden_numero),
         })),
       };
     },

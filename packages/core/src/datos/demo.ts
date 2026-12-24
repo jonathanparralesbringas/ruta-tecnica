@@ -11,6 +11,8 @@ import {
   type DatosTipoServicio,
   type DatosUsuario,
   type AvisoUsuario,
+  type ComentarioOrden,
+  type PuntoTecnico,
   type DetalleOrden,
   type IncidenteOrden,
   type EstadoOrden,
@@ -355,6 +357,22 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
     distanciaM: 330,
     fueraDeRango: true,
   });
+  const comentarios: (ComentarioOrden & { ordenId: string })[] = [
+    {
+      id: 'k1',
+      ordenId: 'o3',
+      autorNombre: 'Lucía Paredes',
+      texto: 'Recuerda pedir la firma al administrador, no al portero.',
+      creadoEn: ayer(8, 30),
+    },
+    {
+      id: 'k2',
+      ordenId: 'o3',
+      autorNombre: tecnicoDemo,
+      texto: 'Entendido. El administrador firmó al terminar.',
+      creadoEn: ayer(10, 50),
+    },
+  ];
   const incidentes: (IncidenteOrden & { ordenId: string })[] = [
     {
       id: 'i1',
@@ -524,9 +542,75 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
         pasos: cierres[id]?.pasos ?? [],
         materiales: cierres[id]?.materiales ?? [],
         evidencias: cierres[id]?.evidencias ?? [],
+        comentarios: comentarios
+          .filter((c) => c.ordenId === id)
+          .map(({ ordenId: _o, ...c }) => ({ ...c })),
         incidentes: incidentes
           .filter((i) => i.ordenId === id)
           .map(({ ordenId: _o, ...i }) => ({ ...i })),
+      };
+    },
+    async agregarComentario(ordenId, texto) {
+      buscar(ordenId);
+      const limpio = texto.trim();
+      if (limpio.length === 0)
+        throw new ErrorDatos('validacion', 'Escribe el comentario.', {
+          texto: 'Escribe el comentario.',
+        });
+      if (limpio.length > 1000)
+        throw new ErrorDatos('validacion', 'El comentario es muy largo (máximo 1000).', {
+          texto: 'El comentario es muy largo (máximo 1000).',
+        });
+      comentarios.push({
+        id: nuevoId(),
+        ordenId,
+        autorNombre: sesion.perfil.nombreCompleto,
+        texto: limpio,
+        creadoEn: new Date().toISOString(),
+      });
+    },
+    async mapaDelDia(dia) {
+      const diaLima = (iso: string) =>
+        new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+      const delDia = ordenes.filter((o) => diaLima(o.programadaPara) === dia);
+      const conPunto = delDia.flatMap((o) => {
+        const s = sitios.find((x) => x.id === o.sitioId);
+        return s && s.latitud !== null && s.longitud !== null
+          ? [
+              {
+                id: o.id,
+                numero: o.numero,
+                estado: o.estado,
+                cliente: o.clienteNombre,
+                sitio: o.sitioNombre,
+                latitud: s.latitud,
+                longitud: s.longitud,
+                tecnico: o.tecnicoNombre,
+              },
+            ]
+          : [];
+      });
+      const ultimo = new Map<string, PuntoTecnico>();
+      for (const o of ordenes) {
+        for (const e of eventos.get(o.id) ?? []) {
+          if (e.latitud === null || e.longitud === null || !o.tecnicoId) continue;
+          if (diaLima(e.creadoEn) !== dia) continue;
+          const previo = ultimo.get(o.tecnicoId);
+          if (!previo || previo.cuando < e.creadoEn)
+            ultimo.set(o.tecnicoId, {
+              id: o.tecnicoId,
+              nombre: o.tecnicoNombre ?? 'Técnico',
+              latitud: e.latitud,
+              longitud: e.longitud,
+              cuando: e.creadoEn,
+              ordenNumero: o.numero,
+            });
+        }
+      }
+      return {
+        ordenes: conPunto,
+        sinCoordenadas: delDia.length - conPunto.length,
+        tecnicos: [...ultimo.values()],
       };
     },
     async resolverIncidente(id) {

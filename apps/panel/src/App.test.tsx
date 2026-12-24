@@ -372,3 +372,39 @@ describe('Panel · tablero, avisos e incidentes', () => {
     expect(within(lista).getByText('Atendido')).toBeInTheDocument();
   });
 });
+
+describe('Panel · comentarios, historial y exportar', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    window.location.hash = '';
+  });
+
+  it('muestra los comentarios con autor y deja escribir uno nuevo', async () => {
+    irA('#/ordenes/o3');
+    await entrarComo('supervisor');
+    const lista = await screen.findByRole('list', { name: 'Comentarios' });
+    expect(within(lista).getByText(/no al portero/)).toBeInTheDocument();
+    const comentar = screen.getByRole('button', { name: 'Comentar' });
+    expect(comentar).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('Nuevo comentario'), 'Gracias, queda conforme');
+    await userEvent.click(comentar);
+    expect(await screen.findByText('Gracias, queda conforme')).toBeInTheDocument();
+    expect(screen.getByLabelText('Nuevo comentario')).toHaveValue('');
+  });
+
+  it('el cliente muestra su historial de servicios', async () => {
+    irA('#/clientes/c1');
+    await entrarComo('supervisor');
+    expect(
+      await screen.findByRole('heading', { name: 'Historial de servicios' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('list', { name: 'Historial de servicios' })).toBeInTheDocument();
+  });
+
+  it('la lista de órdenes ofrece exportar a Excel y la orden descargar el PDF', async () => {
+    await entrarComo('supervisor');
+    expect(await screen.findByRole('button', { name: 'Exportar a Excel' })).toBeInTheDocument();
+    irA('#/ordenes/o3');
+    expect(await screen.findByRole('button', { name: 'Descargar PDF' })).toBeInTheDocument();
+  });
+});

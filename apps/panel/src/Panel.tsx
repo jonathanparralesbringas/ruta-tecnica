@@ -8,6 +8,7 @@ import { NuevaOrden } from './paginas/NuevaOrden';
 import { OrdenDetalle } from './paginas/OrdenDetalle';
 import { Ordenes } from './paginas/Ordenes';
 import { Servicios } from './paginas/Servicios';
+import { Mapa } from './paginas/Mapa';
 import { Tablero } from './paginas/Tablero';
 import { Avisos } from './Avisos';
 import { Usuarios } from './paginas/Usuarios';
@@ -30,6 +31,7 @@ const ENLACES: Enlace[] = [
     activa: (r) => r.pagina === 'clientes' || r.pagina === 'cliente',
   },
   { href: '#/tablero', texto: 'Tablero', activa: (r) => r.pagina === 'tablero' },
+  { href: '#/mapa', texto: 'Mapa', activa: (r) => r.pagina === 'mapa' },
   { href: '#/servicios', texto: 'Tipos de servicio', activa: (r) => r.pagina === 'servicios' },
   {
     href: '#/usuarios',
@@ -65,6 +67,8 @@ export function Panel({
         return <ClienteDetalle repo={repo} id={ruta.id ?? ''} />;
       case 'tablero':
         return <Tablero repo={repo} />;
+      case 'mapa':
+        return <Mapa repo={repo} />;
       case 'servicios':
         return <Servicios repo={repo} rol={sesion.perfil.rol} />;
       case 'usuarios':

@@ -111,6 +111,38 @@ class ApiEjecucionHttp(
         }
     }
 
+    @Serializable
+    private data class FilaAutor(@SerialName("nombre_completo") val nombre: String? = null)
+
+    @Serializable
+    private data class FilaComentario(
+        val id: String,
+        val texto: String,
+        @SerialName("creado_en") val creadoEn: String,
+        val autor: FilaAutor? = null,
+    )
+
+    override suspend fun comentarios(accessToken: String, ordenId: String): List<ComentarioApp> =
+        leer<FilaComentario>(
+            accessToken, "comentarios",
+            "select" to "id,texto,creado_en,autor:perfiles!autor_id(nombre_completo)",
+            "orden_id" to "eq.$ordenId",
+            "order" to "creado_en.asc",
+        ).map { ComentarioApp(it.id, it.autor?.nombre, it.texto, it.creadoEn) }
+
+    override suspend fun comentar(accessToken: String, ordenId: String, id: String, texto: String) {
+        val cuerpo = buildJsonObject {
+            put("id", id)
+            put("orden_id", ordenId)
+            put("texto", texto)
+        }
+        try {
+            insertar<JsonObject>(accessToken, "comentarios", cuerpo.toString().toRequestBody(tipoJson), "id")
+        } catch (e: ErrorApi) {
+            if (e.codigoHttp != 409) throw e // 409: ese comentario ya llegó en un envío anterior
+        }
+    }
+
     override suspend fun avisosSinLeer(accessToken: String): List<AvisoApp> =
         leer<FilaAviso>(accessToken, "notificaciones", "select" to "id,tipo,orden_id,titulo,cuerpo", "leida_en" to "is.null", "order" to "creada_en.asc", "limit" to "20")
             .map { AvisoApp(it.id, it.tipo, it.ordenId, it.titulo, it.cuerpo) }

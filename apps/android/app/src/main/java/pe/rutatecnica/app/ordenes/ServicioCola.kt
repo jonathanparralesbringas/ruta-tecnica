@@ -21,6 +21,7 @@ data class ResumenCola(
 )
 
 /** Una foto tomada que todavía no se subió. */
+data class ComentarioPendiente(val id: String, val texto: String)
 data class FotoPendiente(val id: String, val etiqueta: pe.rutatecnica.app.datos.EtiquetaFoto, val archivo: String)
 
 /** Una firma hecha que todavía no se subió. */
@@ -83,6 +84,10 @@ class ServicioCola(
 
     suspend fun fotosPendientes(ordenId: String): List<FotoPendiente> =
         pendientesDe(ordenId).mapNotNull { (it.operacion as? Operacion.SubirFoto)?.let { f -> FotoPendiente(f.evidenciaId, f.etiqueta, f.archivo) } }
+
+    /** Comentarios escritos y aún no enviados, del más viejo al más nuevo. */
+    suspend fun comentariosPendientes(ordenId: String): List<ComentarioPendiente> =
+        pendientesDe(ordenId).mapNotNull { (it.operacion as? Operacion.Comentar)?.let { c -> ComentarioPendiente(c.comentarioId, c.texto) } }
 
     suspend fun firmaPendiente(ordenId: String): FirmaPendiente? =
         pendientesDe(ordenId).firstNotNullOfOrNull { (it.operacion as? Operacion.SubirFirma)?.let { f -> FirmaPendiente(f.evidenciaId, f.firmante, f.archivo) } }

@@ -129,6 +129,7 @@ class ProcesadorCola(
             is Operacion.AgregarMaterial -> api.agregarMaterial(t, op.ordenId, op.nombre, op.cantidad, op.unidad, op.materialId)
             is Operacion.QuitarMaterial -> api.quitarMaterial(t, op.materialId)
             is Operacion.ReportarIncidente -> api.reportarIncidente(t, op.ordenId, op.incidenteId, op.motivo)
+            is Operacion.Comentar -> api.comentar(t, op.ordenId, op.comentarioId, op.texto)
             is Operacion.SubirFoto -> {
                 val bytes = archivos.leer(op.archivo) ?: throw ErrorApi(TipoErrorApi.REGLA, "La foto ya no está en el teléfono.")
                 api.subirFoto(t, op.empresaId, op.ordenId, op.userId, op.etiqueta, bytes, op.evidenciaId)

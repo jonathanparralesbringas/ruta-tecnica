@@ -535,3 +535,61 @@ a.rt-fila__titulo:hover {
 .rt-aviso__titulo {
   font-weight: 800;
 }
+
+/* Mapa del día */
+.rt-mapa {
+  height: 420px;
+  border-radius: var(--rt-radio, 12px);
+  border: 1px solid var(--rt-borde, #e0d6c6);
+  z-index: 0;
+}
+.rt-leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+}
+.rt-leyenda li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rt-leyenda__punto {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid #2b2622;
+}
+.rt-leyenda__tecnico,
+.rt-mapa__tecnico span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #2b2622;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.rt-mapa__tecnico span {
+  width: 28px;
+  height: 28px;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+.rt-comentario {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--rt-borde, #e0d6c6);
+}
+.rt-comentario:last-child {
+  border-bottom: 0;
+}
+.rt-comentario p {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+}

@@ -9,7 +9,8 @@ export interface Ruta {
     | 'cliente'
     | 'servicios'
     | 'usuarios'
-    | 'tablero';
+    | 'tablero'
+    | 'mapa';
   id?: string;
 }
 
@@ -24,6 +25,7 @@ export function leerRuta(hash: string): Ruta {
   if (a === 'servicios') return { pagina: 'servicios' };
   if (a === 'usuarios') return { pagina: 'usuarios' };
   if (a === 'tablero') return { pagina: 'tablero' };
+  if (a === 'mapa') return { pagina: 'mapa' };
   return { pagina: 'ordenes' };
 }
 

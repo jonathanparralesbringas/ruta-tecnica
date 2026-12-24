@@ -211,8 +211,48 @@ export interface IncidenteOrden {
   resueltoPorNombre: string | null;
 }
 
+/** Un comentario escrito dentro de la orden (técnico o coordinación). */
+export interface ComentarioOrden {
+  id: string;
+  autorNombre: string | null;
+  texto: string;
+  creadoEn: string;
+}
+
+/** Un sitio con órdenes ese día, para dibujarlo en el mapa. */
+export interface PuntoOrden {
+  id: string;
+  numero: number;
+  estado: EstadoOrden;
+  cliente: string;
+  sitio: string;
+  latitud: number;
+  longitud: number;
+  tecnico: string | null;
+}
+/** La última ubicación que mandó un técnico ese día (al llegar o al terminar una orden). */
+export interface PuntoTecnico {
+  id: string;
+  nombre: string;
+  latitud: number;
+  longitud: number;
+  cuando: string;
+  ordenNumero: number;
+}
+export interface MapaDia {
+  ordenes: PuntoOrden[];
+  /** Órdenes del día cuyo sitio no tiene coordenadas, que por eso no salen en el mapa. */
+  sinCoordenadas: number;
+  tecnicos: PuntoTecnico[];
+}
+
 export type TipoAviso =
-  'orden_asignada' | 'orden_reasignada' | 'orden_cancelada' | 'orden_completada' | 'incidente';
+  | 'orden_asignada'
+  | 'orden_reasignada'
+  | 'orden_cancelada'
+  | 'orden_completada'
+  | 'incidente'
+  | 'comentario';
 /** Un aviso para quien inició sesión (orden completada, incidente…). */
 export interface AvisoUsuario {
   id: string;
@@ -257,6 +297,7 @@ export interface DetalleOrden extends Orden {
   materiales: MaterialOrden[];
   evidencias: EvidenciaOrden[];
   incidentes: IncidenteOrden[];
+  comentarios: ComentarioOrden[];
 }
 
 export interface Usuario {
@@ -318,6 +359,11 @@ export interface RepositorioDatos {
   marcarAvisosLeidos(ids?: string[]): Promise<void>;
 
   tablero(rango: RangoTablero): Promise<Tablero>;
+
+  /** Escribe un comentario en la orden; el autor y la hora los pone el servidor. */
+  agregarComentario(ordenId: string, texto: string): Promise<void>;
+  /** `dia` en formato AAAA-MM-DD (hora de Lima). */
+  mapaDelDia(dia: string): Promise<MapaDia>;
 
   listarUsuarios(): Promise<Usuario[]>;
   crearUsuario(datos: DatosUsuario): Promise<UsuarioCreado>;

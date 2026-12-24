@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import {
   NOMBRE_ETIQUETA,
   NOMBRE_RESULTADO,
@@ -23,6 +23,7 @@ import {
   Vacio,
 } from '../componentes';
 import { TONO_ESTADO, TONO_PRIORIDAD } from './Ordenes';
+import { descargar } from '../exportar';
 
 export function OrdenDetalle({ repo, id }: { repo: RepositorioDatos; id: string }) {
   const orden = useCarga(() => repo.obtenerOrden(id), [repo, id]);
@@ -75,6 +76,7 @@ export function OrdenDetalle({ repo, id }: { repo: RepositorioDatos; id: string 
                   </StatusTag>
                   <StatusTag tono={TONO_ESTADO[o.estado]}>{NOMBRE_ESTADO[o.estado]}</StatusTag>
                 </div>
+                <BotonPdf orden={o} />
               </Encabezado>
               {ok ? <Aviso tono="ok">{ok}</Aviso> : null}
               {error ? <Aviso>{error}</Aviso> : null}
@@ -173,6 +175,7 @@ export function OrdenDetalle({ repo, id }: { repo: RepositorioDatos; id: string 
               ) : null}
 
               <Incidentes orden={o} repo={repo} alCambiar={orden.recargar} />
+              <Comentarios orden={o} repo={repo} alCambiar={orden.recargar} />
               <Cierre orden={o} />
 
               <Encabezado titulo="Historial" />
@@ -213,6 +216,98 @@ export function OrdenDetalle({ repo, id }: { repo: RepositorioDatos; id: string 
         }}
       </Estado>
     </section>
+  );
+}
+
+/** Genera el informe de la orden en el navegador y lo descarga. */
+function BotonPdf({ orden }: { orden: DetalleOrden }) {
+  const [generando, setGenerando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function generar() {
+    setGenerando(true);
+    setError(null);
+    try {
+      // jsPDF pesa: solo se baja cuando alguien pide el PDF
+      const { cargarImagenDeRed, generarPdfOrden, nombreArchivoPdf } = await import('../pdf');
+      descargar(await generarPdfOrden(orden, cargarImagenDeRed), nombreArchivoPdf(orden));
+    } catch (e) {
+      setError(mensajeDe(e));
+    } finally {
+      setGenerando(false);
+    }
+  }
+  return (
+    <>
+      <Button variante="secundario" cargando={generando} onClick={() => void generar()}>
+        Descargar PDF
+      </Button>
+      {error ? <span role="alert">{error}</span> : null}
+    </>
+  );
+}
+
+/** Conversación entre el técnico y la coordinación, dentro de la orden. */
+function Comentarios({
+  orden,
+  repo,
+  alCambiar,
+}: {
+  orden: DetalleOrden;
+  repo: RepositorioDatos;
+  alCambiar: () => void;
+}) {
+  const [texto, setTexto] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  async function enviar(e: FormEvent) {
+    e.preventDefault();
+    if (enviando) return;
+    setEnviando(true);
+    setError(null);
+    try {
+      await repo.agregarComentario(orden.id, texto);
+      setTexto('');
+      alCambiar();
+    } catch (err) {
+      setError(mensajeDe(err));
+    } finally {
+      setEnviando(false);
+    }
+  }
+  return (
+    <>
+      <Encabezado titulo="Comentarios" />
+      <Card>
+        {orden.comentarios.length === 0 ? (
+          <p className="rt-fila__detalle">Todavía no hay comentarios.</p>
+        ) : (
+          <ul className="rt-lista" aria-label="Comentarios">
+            {orden.comentarios.map((c) => (
+              <li key={c.id} className="rt-comentario">
+                <span className="rt-fila__detalle">
+                  {c.autorNombre ?? 'Alguien'} · {formatearFecha(c.creadoEn)}
+                </span>
+                <p>{c.texto}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form className="rt-form" onSubmit={(e) => void enviar(e)} noValidate>
+          {error ? <Aviso>{error}</Aviso> : null}
+          <AreaTexto
+            etiqueta="Nuevo comentario"
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            maxLength={1000}
+          />
+          <div className="rt-form__acciones">
+            <Button type="submit" cargando={enviando} disabled={texto.trim().length === 0}>
+              Comentar
+            </Button>
+          </div>
+        </form>
+      </Card>
+    </>
   );
 }
 

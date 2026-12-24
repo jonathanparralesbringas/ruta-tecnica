@@ -48,6 +48,10 @@ internal class EjecucionFalsa : ApiEjecucion {
     var consultasEstado = 0
     override suspend fun estado(accessToken: String, ordenId: String): EstadoOrden? { token = accessToken; error?.let { throw it }; consultasEstado++; return if (estadosPorOrden.containsKey(ordenId)) estadosPorOrden[ordenId] else estadoServidor }
     override suspend fun reportarIncidente(accessToken: String, ordenId: String, id: String, motivo: String) = registrar(accessToken, "incidente:$ordenId:$id:$motivo").also { incidentes += motivo }
+    val comentariosServidor = mutableListOf<pe.rutatecnica.app.red.ComentarioApp>()
+    val comentariosEnviados = mutableListOf<String>()
+    override suspend fun comentarios(accessToken: String, ordenId: String): List<pe.rutatecnica.app.red.ComentarioApp> { registrar(accessToken, "comentarios"); return comentariosServidor }
+    override suspend fun comentar(accessToken: String, ordenId: String, id: String, texto: String) = registrar(accessToken, "comentario:$ordenId:$id").also { comentariosEnviados += texto }
     override suspend fun avisosSinLeer(accessToken: String): List<pe.rutatecnica.app.red.AvisoApp> { registrar(accessToken, "avisos"); return avisos }
     override suspend fun marcarAvisosLeidos(accessToken: String, ids: List<String>) { registrar(accessToken, "leidos:${ids.size}"); leidos += ids }
     override suspend fun guardarMotivoSinFirma(accessToken: String, ordenId: String, motivo: String?) = registrar(accessToken, "motivofirma:$motivo")

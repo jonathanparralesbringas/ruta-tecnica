@@ -25,6 +25,8 @@ sealed interface Resultado<out T> {
 object MensajesEjecucion {
     const val INCIDENTE_CORTO = "Cuenta qué pasó (al menos 3 letras)."
     const val INCIDENTE_LARGO = "El incidente es muy largo (máximo 500 letras)."
+    const val COMENTARIO_VACIO = "Escribe el comentario."
+    const val COMENTARIO_LARGO = "El comentario es muy largo (máximo 1000 letras)."
     const val RED = "No hay conexión. Esto se guarda con internet; inténtalo de nuevo."
     const val SESION = "Tu sesión caducó. Vuelve a iniciar sesión."
     const val DESCONOCIDO = "No pudimos guardar. Inténtalo de nuevo."
@@ -176,6 +178,19 @@ class ServicioEjecucion(
         if (limpio.length > Ejecucion.MAX_INCIDENTE) return Resultado.Error(MensajesEjecucion.INCIDENTE_LARGO)
         val id = nuevoId()
         return escribir(Operacion.ReportarIncidente(ordenId, id, limpio), Unit) { api.reportarIncidente(it, ordenId, id, limpio) }
+    }
+
+    suspend fun comentarios(ordenId: String) = intentar { api.comentarios(it, ordenId) }
+
+    suspend fun comentariosPendientes(ordenId: String) = cola?.comentariosPendientes(ordenId).orEmpty()
+
+    /** Escribe en la orden para que lo vea la coordinación; sin internet se guarda y se envía solo. */
+    suspend fun comentar(ordenId: String, texto: String): Resultado<Unit> {
+        val limpio = texto.trim()
+        if (limpio.isEmpty()) return Resultado.Error(MensajesEjecucion.COMENTARIO_VACIO)
+        if (limpio.length > Ejecucion.MAX_COMENTARIO) return Resultado.Error(MensajesEjecucion.COMENTARIO_LARGO)
+        val id = nuevoId()
+        return escribir(Operacion.Comentar(ordenId, id, limpio), Unit) { api.comentar(it, ordenId, id, limpio) }
     }
 
     suspend fun guardarNotas(ordenId: String, notas: String): Resultado<String?> {

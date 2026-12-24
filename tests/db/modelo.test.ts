@@ -38,6 +38,7 @@ describe('modelo de datos', () => {
         'clientes',
         'empresas',
         'evidencias',
+        'comentarios',
         'incidentes',
         'notificaciones',
         'eventos_orden',

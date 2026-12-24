@@ -15,6 +15,9 @@ import pe.rutatecnica.app.ordenes.Ubicacion
 data class AvisoApp(val id: String, val tipo: String, val ordenId: String?, val titulo: String, val cuerpo: String)
 
 /** Lo que el técnico hace en campo: avanzar la orden, marcar pasos, anotar y subir fotos. Lanza [ErrorApi]. */
+/** Un comentario de la orden tal como lo guarda el servidor. */
+data class ComentarioApp(val id: String, val autor: String?, val texto: String, val creadoEn: String)
+
 interface ApiEjecucion {
     /**
      * [ubicacion] (o el [motivo] de no tenerla) viaja en cabeceras y la base de datos lo guarda en la bitácora,
@@ -65,6 +68,11 @@ interface ApiEjecucion {
 
     /** [id] lo elige quien llama: repetir el envío no crea un segundo incidente. */
     suspend fun reportarIncidente(accessToken: String, ordenId: String, id: String, motivo: String)
+
+    suspend fun comentarios(accessToken: String, ordenId: String): List<ComentarioApp>
+
+    /** [id] lo elige quien llama: repetir el envío no crea un segundo comentario. */
+    suspend fun comentar(accessToken: String, ordenId: String, id: String, texto: String)
 
     /** Los avisos que el técnico todavía no leyó, del más viejo al más nuevo. */
     suspend fun avisosSinLeer(accessToken: String): List<AvisoApp>

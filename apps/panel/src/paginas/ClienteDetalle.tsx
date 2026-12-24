@@ -4,6 +4,7 @@ import { Button, Card, Field } from '@ruta/ui';
 import { camposDe, mensajeDe, useCarga } from '../carga';
 import { Aviso, Encabezado, Estado, Vacio } from '../componentes';
 import { FormCliente } from './Clientes';
+import { HistorialCliente } from './HistorialCliente';
 
 /** Enlace a un mapa externo. El mapa propio del panel llega en el Sprint 9. */
 export const enlaceMapa = (s: Pick<Sitio, 'latitud' | 'longitud'>): string | null =>
@@ -245,6 +246,7 @@ export function ClienteDetalle({ repo, id }: { repo: RepositorioDatos; id: strin
                   );
                 }}
               </Estado>
+              <HistorialCliente repo={repo} clienteId={cliente.id} sitios={sitios.datos ?? []} />
             </>
           )
         }

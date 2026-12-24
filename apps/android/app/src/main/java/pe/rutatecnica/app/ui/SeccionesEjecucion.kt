@@ -151,8 +151,40 @@ internal fun tienePermisoUbicacion(contexto: android.content.Context): Boolean =
 @Composable
 fun SeccionesEjecucion(orden: OrdenAgenda, modelo: ModeloDetalle, estado: EstadoDetalle) {
     SeccionesDeCampo(orden, modelo, estado)
+    Comentarios(estado, modelo)
     if (orden.estado == EstadoOrden.ASIGNADA || orden.estado == EstadoOrden.EN_CAMINO || orden.estado == EstadoOrden.EN_EJECUCION) {
         ReportarProblema(estado, modelo)
+    }
+}
+
+/** Conversación con la coordinación sobre esta orden. Lo escrito sin internet sale marcado y se envía solo. */
+@Composable
+private fun Comentarios(estado: EstadoDetalle, modelo: ModeloDetalle) {
+    var texto by rememberSaveable { mutableStateOf("") }
+    Tarjeta {
+        Titulo("Comentarios")
+        Spacer(Modifier.height(Espacio.e2))
+        if (estado.comentarios.isEmpty() && estado.comentariosPendientes.isEmpty()) {
+            Text(
+                if (estado.sinConexion) "Sin internet: los comentarios anteriores se ven al volver la conexión." else "Todavía no hay comentarios.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        estado.comentarios.forEach { c ->
+            Text("${c.autor ?: "Alguien"} · ${c.creadoEn.take(16).replace('T', ' ')}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(c.texto, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(Espacio.e2))
+        }
+        estado.comentariosPendientes.forEach { c ->
+            Text("Tú · por enviar", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(c.texto, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(Espacio.e2))
+        }
+        Spacer(Modifier.height(Espacio.e2))
+        Campo(valor = texto, alCambiar = { texto = it.take(Ejecucion.MAX_COMENTARIO) }, etiqueta = "Escribe un comentario", lineas = 3)
+        Spacer(Modifier.height(Espacio.e3))
+        BotonSecundario("Enviar comentario", onClick = { modelo.comentar(texto) { texto = "" } }, habilitado = texto.isNotBlank() && !estado.ocupado)
     }
 }
 

@@ -9,7 +9,8 @@ import {
   type RepositorioDatos,
 } from '@ruta/core';
 import { Button, Field, StatusTag, type TonoTag } from '@ruta/ui';
-import { useCarga } from '../carga';
+import { mensajeDe, useCarga } from '../carga';
+import { descargar, generarExcel, nombreArchivoExcel, traerTodas } from '../exportar';
 import { Encabezado, Estado, formatearFecha, Selector, Vacio } from '../componentes';
 
 export const TONO_PRIORIDAD: Record<Prioridad, TonoTag> = {
@@ -45,6 +46,48 @@ const VACIOS: Filtros = {
   hasta: '',
   texto: '',
 };
+
+/** Baja a Excel las órdenes que cumplen los filtros activos (no solo la página que se ve). */
+function BotonExcel({ filtros, repo }: { filtros: Filtros; repo: RepositorioDatos }) {
+  const [trabajando, setTrabajando] = useState(false);
+  const [mensaje, setMensaje] = useState<string | null>(null);
+  async function exportar() {
+    setTrabajando(true);
+    setMensaje(null);
+    try {
+      const { ordenes, total } = await traerTodas(repo, {
+        estado: filtros.estado as EstadoOrden | '',
+        tecnicoId: filtros.tecnicoId,
+        prioridad: filtros.prioridad as Prioridad | '',
+        clienteId: filtros.clienteId,
+        desde: filtros.desde,
+        hasta: filtros.hasta,
+        texto: filtros.texto,
+      });
+      if (ordenes.length === 0) {
+        setMensaje('No hay órdenes para exportar con estos filtros.');
+        return;
+      }
+      descargar(await generarExcel(ordenes), nombreArchivoExcel());
+      if (total > ordenes.length)
+        setMensaje(
+          `Se exportaron las primeras ${ordenes.length} de ${total}. Afina los filtros para el resto.`,
+        );
+    } catch (e) {
+      setMensaje(mensajeDe(e));
+    } finally {
+      setTrabajando(false);
+    }
+  }
+  return (
+    <>
+      <Button variante="secundario" cargando={trabajando} onClick={() => void exportar()}>
+        Exportar a Excel
+      </Button>
+      {mensaje ? <span role="status">{mensaje}</span> : null}
+    </>
+  );
+}
 
 export function Ordenes({ repo }: { repo: RepositorioDatos }) {
   const [filtros, setFiltros] = useState<Filtros>(VACIOS);
@@ -85,6 +128,7 @@ export function Ordenes({ repo }: { repo: RepositorioDatos }) {
   return (
     <section className="rt-pagina">
       <Encabezado titulo="Órdenes de trabajo">
+        <BotonExcel filtros={filtros} repo={repo} />
         <Button onClick={() => (window.location.hash = '#/ordenes/nueva')}>Nueva orden</Button>
       </Encabezado>
 

@@ -12,6 +12,7 @@ object Ejecucion {
     const val MAX_NOTAS = 4000
     const val MIN_INCIDENTE = 3
     const val MAX_INCIDENTE = 500
+    const val MAX_COMENTARIO = 1000
     const val MAX_MOTIVO = 500
 
     /** El siguiente paso del técnico, sin saltos: salir, llegar e iniciar, terminar. `null` si ya no hay. */

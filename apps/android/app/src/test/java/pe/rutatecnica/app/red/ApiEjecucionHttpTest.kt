@@ -215,6 +215,22 @@ class ApiEjecucionHttpTest {
         assertEquals(TipoErrorApi.REGLA, fallo { api.reportarIncidente("tok", "o1", "i2", "Otro") }.tipo)
     }
 
+    @Test fun `los comentarios se leen con su autor y comentar manda el id y tolera el reenvio`() = runTest {
+        servidor.enqueue(MockResponse().setBody("""[{"id":"k1","texto":"Pasa por recepción","creado_en":"2027-01-04T15:00:00+00:00","autor":{"nombre_completo":"Lucía Paredes"}}]"""))
+        val lista = api.comentarios("tok", "o1")
+        val g = servidor.takeRequest()
+        assertEquals("eq.o1", g.requestUrl!!.queryParameter("orden_id"))
+        assertEquals("creado_en.asc", g.requestUrl!!.queryParameter("order"))
+        assertEquals(listOf(ComentarioApp("k1", "Lucía Paredes", "Pasa por recepción", "2027-01-04T15:00:00+00:00")), lista)
+        servidor.enqueue(MockResponse().setResponseCode(201).setBody("""[{"id":"k2"}]"""))
+        api.comentar("tok", "o1", "k2", "Voy en camino")
+        val p = servidor.takeRequest()
+        assertEquals("/rest/v1/comentarios", p.requestUrl!!.encodedPath)
+        assertEquals("""{"id":"k2","orden_id":"o1","texto":"Voy en camino"}""", p.body.readUtf8())
+        servidor.enqueue(MockResponse().setResponseCode(409).setBody("""{"code":"23505","message":"duplicate key"}"""))
+        api.comentar("tok", "o1", "k2", "Voy en camino")
+    }
+
     @Test fun `los avisos sin leer se piden del mas viejo al mas nuevo y se marcan leidos`() = runTest {
         servidor.enqueue(MockResponse().setBody("""[{"id":"a1","tipo":"orden_asignada","orden_id":"o9","titulo":"Nueva orden #9","cuerpo":"Te asignaron la orden #9."}]"""))
         val avisos = api.avisosSinLeer("tok")

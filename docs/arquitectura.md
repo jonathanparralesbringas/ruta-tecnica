@@ -1,4 +1,4 @@
-# Arquitectura (Sprint 8)
+# Arquitectura (Sprint 9)
 
 ```
 apps/android (Kotlin + Compose) ──── REST (Auth + PostgREST) ───┐
@@ -66,8 +66,12 @@ apps/panel (React) ─► @ruta/core ─► supabase-js ────────
 51. **Conflictos: se avisa, no se pisa.** Antes de enviar lo pendiente de una orden, la app consulta su estado: si ya no la ve (pasó a otro técnico) o está cancelada, ninguna de sus operaciones se envía; todas quedan «fallidas» con un mensaje claro y las fotos y la firma siguen en el teléfono hasta que el técnico elija «Descartar». Otras órdenes no se frenan.
 52. **Incidentes.** Tabla `incidentes` (motivo 3–500 letras, id elegido por la app para no duplicar al reenviar) que el técnico crea mientras la orden no esté cerrada y solo el supervisor marca como atendida. Funciona sin conexión por la misma cola.
 53. **Tablero en la base de datos.** La función `tablero(desde, hasta)` corre con los permisos de quien pregunta y cuenta con la fecha de Lima: órdenes por estado, cumplimiento (completadas el día previsto o antes), tiempo promedio (de la primera vez en ejecución a completarse) y órdenes por técnico. Máximo un año. La demo calcula lo mismo en memoria.
+54. **El PDF y el Excel se arman en el navegador.** Sin servidor propio que mantener y sin enviar fotos a terceros: `jsPDF` y `ExcelJS` se bajan solo cuando alguien pulsa el botón (el panel inicial no engorda). El PDF trae las fotos y la firma por sus enlaces; si una foto no baja, sale un aviso en su lugar y el informe se genera igual. El Excel respeta los filtros activos (no solo la página que se ve), con las fechas como fechas reales, hasta 5000 filas.
+55. **Comentarios.** Tabla `comentarios` solo de agregar (no se editan ni se borran, así queda un registro fiel); el autor, la empresa y la hora los pone el servidor, no quien escribe. La app elige el id para que un comentario hecho sin conexión no se duplique al reenviarse, igual que los incidentes. Avisan a la otra parte por la tabla `notificaciones`.
+56. **Mapa.** `mapa_del_dia(día)` devuelve los sitios con coordenadas, cuántos no las tienen y la última ubicación de cada técnico ese día (la que mandó al llegar o terminar una orden: la app no rastrea en segundo plano, a propósito, por batería y privacidad). Leaflet con mosaicos de OpenStreetMap, cargado solo al abrir el mapa.
+57. **Historial de un cliente o sitio** reutiliza la búsqueda de órdenes, sin tabla nueva.
 
 ## Pendiente por diseñar
 
 - Entrega instantánea de avisos con Firebase Cloud Messaging.
-- Mapa de órdenes y técnicos (Sprint 9).
+- Ubicación del técnico en vivo (hoy solo la última registrada).
