@@ -4,7 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -36,6 +38,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -71,7 +75,7 @@ fun Logo(modifier: Modifier = Modifier, conNombre: Boolean = true) {
 }
 
 @Composable
-fun BotonPrimario(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier, cargando: Boolean = false, habilitado: Boolean = true) {
+fun BotonPrimario(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier, cargando: Boolean = false, habilitado: Boolean = true, textoCargando: String = "Entrando…") {
     Button(
         onClick = onClick,
         enabled = habilitado && !cargando,
@@ -86,7 +90,7 @@ fun BotonPrimario(texto: String, onClick: () -> Unit, modifier: Modifier = Modif
     ) {
         if (cargando) {
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.5.dp, color = Color(Paleta.SOBRE_PRIMARIO))
-            Text("  Entrando…", style = MaterialTheme.typography.labelLarge)
+            Text("  $textoCargando", style = MaterialTheme.typography.labelLarge)
         } else {
             Text(texto, style = MaterialTheme.typography.labelLarge)
         }
@@ -130,6 +134,7 @@ fun Campo(
     accion: ImeAction = ImeAction.Next,
     alAccion: () -> Unit = {},
     transformacion: VisualTransformation = VisualTransformation.None,
+    lineas: Int = 1,
     final: @Composable (() -> Unit)? = null,
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Espacio.e1)) {
@@ -137,7 +142,8 @@ fun Campo(
             value = valor,
             onValueChange = alCambiar,
             label = { Text(etiqueta) },
-            singleLine = true,
+            singleLine = lineas == 1,
+            minLines = lineas,
             isError = error != null,
             visualTransformation = transformacion,
             trailingIcon = final,
@@ -196,4 +202,23 @@ fun Etiqueta(texto: String, tono: Tono = Tono.PRIMARIO) {
             .background(Color(fondo), RoundedCornerShape(50))
             .padding(horizontal = Espacio.e3, vertical = Espacio.e1 + 1.dp),
     )
+}
+
+/** Opción de una elección corta (Hecho / No aplica…, antes / durante / después). Mínimo 48 dp de alto. */
+@Composable
+fun Opcion(texto: String, seleccionada: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, habilitada: Boolean = true) {
+    val fondo = if (seleccionada) Paleta.PRIMARIO else Paleta.SUPERFICIE
+    val tinta = if (seleccionada) Paleta.SOBRE_PRIMARIO else Paleta.TINTA
+    Box(
+        modifier
+            .heightIn(min = Espacio.tactil)
+            .background(Color(fondo), RoundedCornerShape(50))
+            .border(1.5.dp, Color(if (seleccionada) Paleta.PRIMARIO else Paleta.LINEA), RoundedCornerShape(50))
+            .clickable(enabled = habilitada, role = Role.RadioButton, onClick = onClick)
+            .semantics { selected = seleccionada }
+            .padding(horizontal = Espacio.e4),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(texto, color = Color(tinta).copy(alpha = if (habilitada) 1f else 0.5f), style = MaterialTheme.typography.labelLarge)
+    }
 }

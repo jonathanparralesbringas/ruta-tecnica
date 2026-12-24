@@ -23,6 +23,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -179,11 +181,14 @@ private fun Dato(etiqueta: String, valor: String?) {
 fun PantallaDetalleOrden(
     orden: OrdenAgenda,
     zona: ZoneId,
+    modelo: ModeloDetalle,
     alVolver: () -> Unit,
     alLlamar: (String?) -> Unit,
     alIr: (Sitio) -> Unit,
+    alSalir: () -> Unit,
 ) {
     BackHandler(onBack = alVolver)
+    val detalle by modelo.estado.collectAsStateWithLifecycle()
     val s = orden.sitio
     Fondo {
         Column(
@@ -196,6 +201,8 @@ fun PantallaDetalleOrden(
                 Etiqueta(orden.estado.nombre, tonoEstado(orden.estado))
                 Etiqueta("Prioridad ${orden.prioridad.nombre.lowercase()}", tonoPrioridad(orden.prioridad))
             }
+            if (detalle.sesionCaducada) BotonPrimario("Volver a iniciar sesión", onClick = alSalir)
+            BotonDeAvance(orden, detalle, alAvanzar = { modelo.avanzar(orden) })
             Tarjeta {
                 Column(verticalArrangement = Arrangement.spacedBy(Espacio.e3)) {
                     Dato("Programada", Formato.fechaYHora(orden.programadaPara, zona))
@@ -219,6 +226,7 @@ fun PantallaDetalleOrden(
                     if (Contacto.puedeIr(s)) BotonPrimario("Cómo llegar", onClick = { alIr(s) })
                 }
             }
+            SeccionesEjecucion(orden, modelo, detalle)
             val telCliente = Contacto.telefonoLimpio(orden.clienteTelefono)
             val telSitio = Contacto.telefonoLimpio(s.contactoTelefono)
             if (telCliente != null || telSitio != null) {

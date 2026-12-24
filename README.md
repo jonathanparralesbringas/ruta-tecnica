@@ -6,7 +6,7 @@ App Android nativa (Kotlin) y panel web para empresas de servicios en campo (int
 
 ## Estado
 
-Sprint 4 de 11 · Órdenes de principio a fin: el panel asigna, reasigna, cancela, filtra y busca con paginación y muestra el historial de cada orden; la app Android muestra la agenda del técnico por día, el detalle de la orden, «Llamar» y «Cómo llegar» (APK de prueba).
+Sprint 5 de 11 · Ejecución en campo: la app del técnico avanza la orden (salí, llegué e inicio, terminé), completa el checklist, anota notas y materiales y sube fotos (cámara o galería, comprimidas, hasta 10 por orden); la base de datos hace cumplir las reglas (APK de prueba).
 
 Cada sprint termina con un APK instalable que se prueba en un teléfono real (no en el emulador).
 

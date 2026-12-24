@@ -11,7 +11,12 @@ data class TokensAuth(
     val email: String,
 )
 
-enum class TipoErrorApi { CREDENCIALES, RED, SESION_CADUCADA, LIMITE, CORREO_INVALIDO, OTRO }
+enum class TipoErrorApi { CREDENCIALES, RED, SESION_CADUCADA, LIMITE, CORREO_INVALIDO,
+
+    /** El servidor rechazó la operación por una regla del negocio; el mensaje de [ErrorApi] se puede mostrar tal cual. */
+    REGLA,
+    OTRO,
+}
 
 class ErrorApi(val tipo: TipoErrorApi, mensaje: String = tipo.name, causa: Throwable? = null) :
     Exception(mensaje, causa)

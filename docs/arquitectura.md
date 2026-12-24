@@ -1,4 +1,4 @@
-# Arquitectura (Sprint 4)
+# Arquitectura (Sprint 5)
 
 ```
 apps/android (Kotlin + Compose) ──── REST (Auth + PostgREST) ───┐
@@ -40,6 +40,13 @@ apps/panel (React) ─► @ruta/core ─► supabase-js ────────
 26. **Agenda por día en la zona del teléfono.** La app pide `[00:00, 00:00 del día siguiente)` calculado en la zona del dispositivo (no «+24 h», por los cambios de hora) y ordena por hora y número. Una orden que la app no entiende (estado nuevo) se omite en vez de romper toda la agenda.
 27. **Token siempre vigente.** `ServicioAuth.tokenValido()` renueva el token un minuto antes de que caduque y lo guarda; la agenda lo pide en cada consulta. Sin red no borra la sesión.
 28. **Llamar y navegar con Intents, sin permisos.** «Llamar» abre el marcador (`ACTION_DIAL`) con el número limpio; «Cómo llegar» usa `geo:` con coordenadas o, si el sitio no las tiene, con la dirección escrita; si ninguna app de mapas responde, abre el mapa en el navegador. Los textos se arman en `Contacto` (sin Android) y se prueban sin teléfono.
+
+29. **El trabajo en campo solo se registra con la orden «en ejecución».** Pasos, notas, materiales y fotos los acepta la base de datos únicamente en ese estado (un supervisor puede corregir siempre). Así «Llegué e inicio» es un paso real y no un adorno, y nadie llena un checklist antes de llegar.
+30. **No se completa con pasos obligatorios pendientes.** Lo exige el disparador de estado (error `RT001`, también para un supervisor); la app lo anticipa para avisar sin viajar al servidor. «No aplica» y «con observación» cuentan como resueltos; «con observación» exige escribir el texto.
+31. **Errores de reglas con mensaje propio.** El código `RT001` (que ya usaba el flujo de estados) es la señal de «regla del negocio»: la app muestra tal cual su mensaje, escrito en español en la base de datos. Cualquier otro error del servidor se muestra con un texto neutro, para no filtrar detalles internos.
+32. **Fotos en un bucket privado.** Supabase Storage, bucket `evidencias` (solo JPEG/PNG, máx. 5 MB), ruta `empresa/orden/archivo.jpg`. Las políticas de Storage comprueban que la orden sea visible para quien sube o lee; no hay política de editar ni borrar. La tabla `evidencias` limita a 10 fotos por orden, exige etiqueta y que la ruta sea de esa orden. Se sube primero el archivo y luego el registro: si falla lo segundo queda un archivo suelto inofensivo, nunca un registro que apunte a nada.
+33. **La app comprime antes de subir.** Lado largo de 1600 px, JPEG al 80 %, respetando la orientación de la cámara (la decodificación reduce primero por potencias de 2 para no agotar la memoria). La cámara se abre con el contrato `TakePicture` y un `FileProvider`, por lo que la app no pide el permiso de cámara.
+34. **Todavía requiere internet.** Estas operaciones llaman al servidor y fallan con un mensaje claro sin red; el trabajo sin conexión (base local y cola de sincronización) es el Sprint 7.
 
 ## Pendiente por diseñar
 

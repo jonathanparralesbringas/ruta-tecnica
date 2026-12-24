@@ -172,6 +172,7 @@ describe('técnico', () => {
   });
 
   it('puede marcar el resultado de un paso de su orden, pero no cambiar su texto', async () => {
+    await db.exec(`update ordenes set estado = 'en_ejecucion' where id = '${O1}'`);
     const ok = await como(
       TEC1,
       async () =>
@@ -187,6 +188,7 @@ describe('técnico', () => {
         db.exec(`update orden_pasos set descripcion = 'otra cosa' where id = '${P1}'`),
       ),
     ).rejects.toThrow(/solo puede marcar/i);
+    await db.exec(`update ordenes set estado = 'asignada' where id = '${O1}'`);
   });
 
   it('no puede ver ni tocar los pasos de la orden de otro técnico', async () => {
@@ -214,9 +216,10 @@ describe('técnico', () => {
 
 describe('evidencias y bitácora', () => {
   it('un técnico agrega evidencias a su orden, firmadas con su propio usuario', async () => {
+    await db.exec(`update ordenes set estado = 'en_ejecucion' where id = '${O1}'`);
     await como(TEC1, () =>
       db.exec(`insert into evidencias (empresa_id, orden_id, tipo, etiqueta, ruta_archivo, creada_por)
-               values ('${E1}','${O1}','foto','antes','a.jpg','${TEC1}')`),
+               values ('${E1}','${O1}','foto','antes','${E1}/${O1}/a.jpg','${TEC1}')`),
     );
     expect(await filas(TEC1, `select id from evidencias`)).toHaveLength(1);
     expect(await filas(TEC2, `select id from evidencias`)).toEqual([]);
@@ -226,14 +229,14 @@ describe('evidencias y bitácora', () => {
   it('no puede agregar evidencias a la orden de otro, ni a nombre de otra persona', async () => {
     await expect(
       como(TEC1, () =>
-        db.exec(`insert into evidencias (empresa_id, orden_id, tipo, ruta_archivo, creada_por)
-                 values ('${E1}','${O2}','foto','b.jpg','${TEC1}')`),
+        db.exec(`insert into evidencias (empresa_id, orden_id, tipo, etiqueta, ruta_archivo, creada_por)
+                 values ('${E1}','${O2}','foto','antes','${E1}/${O2}/b.jpg','${TEC1}')`),
       ),
-    ).rejects.toThrow(/row-level security/i);
+    ).rejects.toThrow(/acceso a esa orden/i);
     await expect(
       como(TEC1, () =>
-        db.exec(`insert into evidencias (empresa_id, orden_id, tipo, ruta_archivo, creada_por)
-                 values ('${E1}','${O1}','foto','c.jpg','${TEC2}')`),
+        db.exec(`insert into evidencias (empresa_id, orden_id, tipo, etiqueta, ruta_archivo, creada_por)
+                 values ('${E1}','${O1}','foto','antes','${E1}/${O1}/c.jpg','${TEC2}')`),
       ),
     ).rejects.toThrow(/row-level security/i);
   });

@@ -51,4 +51,41 @@ data class OrdenAgenda(
     val clienteTelefono: String?,
     val sitio: Sitio,
     val tipoServicio: String?,
+    val notasTecnico: String? = null,
 )
+
+enum class ResultadoPaso(val clave: String, val nombre: String) {
+    PENDIENTE("pendiente", "Pendiente"),
+    HECHO("hecho", "Hecho"),
+    NO_APLICA("no_aplica", "No aplica"),
+    CON_OBSERVACION("con_observacion", "Con observación");
+
+    companion object {
+        fun deClave(clave: String): ResultadoPaso? = entries.firstOrNull { it.clave == clave }
+    }
+}
+
+/** Un paso del checklist de la orden. */
+data class PasoOrden(
+    val id: String,
+    val orden: Int,
+    val descripcion: String,
+    val obligatorio: Boolean,
+    val resultado: ResultadoPaso,
+    val observacion: String?,
+)
+
+data class Material(val id: String, val nombre: String, val cantidad: Double, val unidad: String?)
+
+enum class EtiquetaFoto(val clave: String, val nombre: String) {
+    ANTES("antes", "Antes"),
+    DURANTE("durante", "Durante"),
+    DESPUES("despues", "Después");
+
+    companion object {
+        fun deClave(clave: String): EtiquetaFoto? = entries.firstOrNull { it.clave == clave }
+    }
+}
+
+/** Una foto ya subida. [ruta] es el nombre del archivo en el almacén («empresa/orden/archivo.jpg»). */
+data class Foto(val id: String, val etiqueta: EtiquetaFoto, val ruta: String, val tomadaEn: Instant)

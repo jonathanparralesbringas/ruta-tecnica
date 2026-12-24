@@ -39,6 +39,7 @@ describe('modelo de datos', () => {
         'empresas',
         'evidencias',
         'eventos_orden',
+        'orden_materiales',
         'orden_pasos',
         'ordenes',
         'perfiles',
@@ -123,7 +124,7 @@ describe('reglas de integridad', () => {
     const { rows } = await db.query<{ id: string }>(`select id from ordenes limit 1`);
     await expect(
       db.exec(`insert into evidencias (empresa_id, orden_id, tipo, etiqueta, ruta_archivo)
-               values ('${EMPRESA}', '${rows[0]!.id}', 'firma', 'antes', 'x.png')`),
+               values ('${EMPRESA}', '${rows[0]!.id}', 'firma', 'antes', '${EMPRESA}/${rows[0]!.id}/x.png')`),
     ).rejects.toThrow(/check/i);
   });
 });

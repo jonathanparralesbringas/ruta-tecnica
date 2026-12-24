@@ -1,0 +1,261 @@
+package pe.rutatecnica.app.ui
+
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import java.io.File
+import pe.rutatecnica.app.datos.EtiquetaFoto
+import pe.rutatecnica.app.datos.Foto
+import pe.rutatecnica.app.datos.Material
+import pe.rutatecnica.app.datos.OrdenAgenda
+import pe.rutatecnica.app.datos.PasoOrden
+import pe.rutatecnica.app.datos.ResultadoPaso
+import pe.rutatecnica.app.ordenes.Ejecucion
+
+@Composable
+private fun Titulo(texto: String) =
+    Text(texto, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+
+@Composable
+private fun Nota(texto: String, peligro: Boolean = false) {
+    val (fondo, tinta) = if (peligro) Paleta.PELIGRO_SUAVE to Paleta.PELIGRO_TINTA else Paleta.EXITO_SUAVE to Paleta.EXITO_TINTA
+    Text(
+        texto,
+        color = Color(tinta),
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.fillMaxWidth().background(Color(fondo), MaterialTheme.shapes.small).padding(Espacio.e3),
+    )
+}
+
+/** El botón grande que lleva la orden al siguiente estado, más los avisos de la última operación. */
+@Composable
+fun BotonDeAvance(orden: OrdenAgenda, estado: EstadoDetalle, alAvanzar: () -> Unit) {
+    val accion = Ejecucion.siguienteAccion(orden.estado)
+    estado.error?.let { Nota(it, peligro = true) }
+    estado.aviso?.let { Nota(it) }
+    if (accion != null) BotonPrimario(accion.texto, onClick = alAvanzar, cargando = estado.ocupado, textoCargando = "Guardando…")
+}
+
+@Composable
+fun SeccionesEjecucion(orden: OrdenAgenda, modelo: ModeloDetalle, estado: EstadoDetalle) {
+    val activa = Ejecucion.puedeRegistrar(orden.estado)
+    if (!activa && estado.pasos.isEmpty() && estado.materiales.isEmpty() && estado.fotos.isEmpty() && orden.notasTecnico.isNullOrBlank()) {
+        if (orden.estado.ordinal in 1..2) {
+            Text(
+                "Los pasos, las notas, los materiales y las fotos se habilitan cuando inicies el trabajo.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
+    if (estado.pasos.isNotEmpty()) Checklist(estado.pasos, activa, estado.ocupado, modelo)
+    Fotos(estado.fotos, activa, estado.subiendoFoto, modelo)
+    Materiales(estado.materiales, activa, estado.ocupado, modelo)
+    Notas(estado, activa, modelo)
+}
+
+@Composable
+private fun Checklist(pasos: List<PasoOrden>, activa: Boolean, ocupado: Boolean, modelo: ModeloDetalle) {
+    val resueltos = pasos.count { it.resultado != ResultadoPaso.PENDIENTE }
+    Tarjeta {
+        Titulo("Checklist")
+        Text("$resueltos de ${pasos.size} resueltos", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(Espacio.e3))
+        Column(verticalArrangement = Arrangement.spacedBy(Espacio.e4)) {
+            pasos.forEach { PasoFila(it, activa && !ocupado, modelo) }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PasoFila(paso: PasoOrden, habilitado: Boolean, modelo: ModeloDetalle) {
+    var escribiendo by rememberSaveable(paso.id) { mutableStateOf(false) }
+    var obs by rememberSaveable(paso.id, paso.observacion) { mutableStateOf(paso.observacion.orEmpty()) }
+    Column(verticalArrangement = Arrangement.spacedBy(Espacio.e2)) {
+        Text(
+            paso.descripcion + if (paso.obligatorio) "" else " (opcional)",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Bold,
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Espacio.e2), verticalArrangement = Arrangement.spacedBy(Espacio.e2)) {
+            Opcion("Hecho", paso.resultado == ResultadoPaso.HECHO, { escribiendo = false; modelo.marcarPaso(paso, ResultadoPaso.HECHO) }, habilitada = habilitado)
+            Opcion("No aplica", paso.resultado == ResultadoPaso.NO_APLICA, { escribiendo = false; modelo.marcarPaso(paso, ResultadoPaso.NO_APLICA) }, habilitada = habilitado)
+            Opcion("Con observación", paso.resultado == ResultadoPaso.CON_OBSERVACION || escribiendo, { escribiendo = true }, habilitada = habilitado)
+        }
+        if (escribiendo || paso.resultado == ResultadoPaso.CON_OBSERVACION) {
+            if (habilitado && escribiendo) {
+                Campo(valor = obs, alCambiar = { obs = it }, etiqueta = "Observación", lineas = 2)
+                BotonSecundario("Guardar observación", onClick = { modelo.marcarPaso(paso, ResultadoPaso.CON_OBSERVACION, obs); escribiendo = false })
+            } else if (!paso.observacion.isNullOrBlank()) {
+                Text(paso.observacion, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Fotos(fotos: List<Foto>, activa: Boolean, subiendo: Boolean, modelo: ModeloDetalle) {
+    val contexto = LocalContext.current
+    var etiqueta by rememberSaveable { mutableStateOf(EtiquetaFoto.ANTES) }
+    var rutaTemporal by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val camara = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { tomada ->
+        val archivo = rutaTemporal?.let(::File)
+        rutaTemporal = null
+        if (archivo != null && tomada) {
+            modelo.agregarFoto(etiqueta) { archivo.readBytes().also { archivo.delete() } }
+        } else archivo?.delete()
+    }
+    val galeria = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri != null) modelo.agregarFoto(etiqueta) { contexto.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
+    }
+    val lleno = fotos.size >= Ejecucion.MAX_FOTOS
+
+    Tarjeta {
+        Titulo("Fotos")
+        Text("${fotos.size} de ${Ejecucion.MAX_FOTOS}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (activa) {
+            Spacer(Modifier.height(Espacio.e3))
+            Text("Etiqueta de la próxima foto", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(horizontalArrangement = Arrangement.spacedBy(Espacio.e2)) {
+                EtiquetaFoto.entries.forEach { Opcion(it.nombre, etiqueta == it, { etiqueta = it }) }
+            }
+            Spacer(Modifier.height(Espacio.e3))
+            BotonPrimario(
+                "Tomar foto",
+                onClick = {
+                    val dir = File(contexto.cacheDir, "fotos").apply { mkdirs() }
+                    val archivo = File.createTempFile("foto_", ".jpg", dir)
+                    rutaTemporal = archivo.absolutePath
+                    camara.launch(FileProvider.getUriForFile(contexto, "${contexto.packageName}.fotos", archivo))
+                },
+                habilitado = !lleno && !subiendo,
+            )
+            Spacer(Modifier.height(Espacio.e2))
+            BotonSecundario("Elegir de la galería", onClick = { galeria.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) })
+            if (lleno) Text("Llegaste al máximo de ${Ejecucion.MAX_FOTOS} fotos.", style = MaterialTheme.typography.bodyMedium, color = Color(Paleta.PELIGRO_TINTA))
+        }
+        if (subiendo) {
+            Spacer(Modifier.height(Espacio.e3))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Espacio.e2)) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.5.dp, color = Color(Paleta.PRIMARIO))
+                Text("Subiendo foto…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (fotos.isNotEmpty()) {
+            Spacer(Modifier.height(Espacio.e3))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Espacio.e3), verticalArrangement = Arrangement.spacedBy(Espacio.e3)) {
+                fotos.forEach { Miniatura(it, modelo) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Miniatura(foto: Foto, modelo: ModeloDetalle) {
+    val imagen by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, foto.ruta) {
+        value = modelo.bytesFoto(foto.ruta)?.let { bytes ->
+            val o = BitmapFactory.Options().apply { inSampleSize = 4 }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)?.asImageBitmap()
+        }
+    }
+    Column(Modifier.semantics(mergeDescendants = true) { contentDescription = "Foto, ${foto.etiqueta.nombre.lowercase()}" }, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(96.dp).clip(MaterialTheme.shapes.small).background(Color(Paleta.SUPERFICIE_SUAVE)), contentAlignment = Alignment.Center) {
+            imagen?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(96.dp)) }
+        }
+        Text(foto.etiqueta.nombre, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun Materiales(materiales: List<Material>, activa: Boolean, ocupado: Boolean, modelo: ModeloDetalle) {
+    var nombre by rememberSaveable { mutableStateOf("") }
+    var cantidad by rememberSaveable { mutableStateOf("") }
+    var unidad by rememberSaveable { mutableStateOf("") }
+    if (!activa && materiales.isEmpty()) return
+    Tarjeta {
+        Titulo("Materiales usados")
+        if (materiales.isEmpty()) {
+            Text("Todavía no agregaste materiales.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        materiales.forEach { m ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("${m.nombre} · ${cantidadTexto(m.cantidad)}${m.unidad?.let { " $it" }.orEmpty()}", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                if (activa) BotonSuave("Quitar", onClick = { modelo.quitarMaterial(m) }, descripcion = "Quitar ${m.nombre}")
+            }
+        }
+        if (activa) {
+            Spacer(Modifier.height(Espacio.e3))
+            Campo(valor = nombre, alCambiar = { nombre = it }, etiqueta = "Material")
+            Spacer(Modifier.height(Espacio.e2))
+            Row(horizontalArrangement = Arrangement.spacedBy(Espacio.e2)) {
+                Campo(valor = cantidad, alCambiar = { cantidad = it }, etiqueta = "Cantidad", teclado = KeyboardType.Decimal, modifier = Modifier.weight(1f))
+                Campo(valor = unidad, alCambiar = { unidad = it }, etiqueta = "Unidad", modifier = Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(Espacio.e3))
+            BotonSecundario("Agregar material", onClick = {
+                if (!ocupado) modelo.agregarMaterial(nombre, cantidad, unidad) { nombre = ""; cantidad = ""; unidad = "" }
+            })
+        }
+    }
+}
+
+internal fun cantidadTexto(c: Double): String = if (c % 1.0 == 0.0) c.toLong().toString() else c.toString().trimEnd('0')
+
+@Composable
+private fun Notas(estado: EstadoDetalle, activa: Boolean, modelo: ModeloDetalle) {
+    if (!activa && estado.notasGuardadas.isBlank()) return
+    Tarjeta {
+        Titulo("Notas del trabajo")
+        Spacer(Modifier.height(Espacio.e2))
+        if (activa) {
+            Campo(valor = estado.notas, alCambiar = modelo::editarNotas, etiqueta = "Qué hiciste, qué encontraste", lineas = 4)
+            Spacer(Modifier.height(Espacio.e3))
+            BotonSecundario(if (estado.notasSinGuardar) "Guardar notas" else "Notas guardadas", onClick = modelo::guardarNotas)
+        } else {
+            Text(estado.notasGuardadas, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
