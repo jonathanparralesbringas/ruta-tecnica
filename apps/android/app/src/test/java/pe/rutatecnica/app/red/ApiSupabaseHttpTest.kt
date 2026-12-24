@@ -39,6 +39,25 @@ class ApiSupabaseHttpTest {
         assertTrue("las comillas y barras de la clave deben ir escapadas: $cuerpo", cuerpo.contains("clave \\\"rara\\\" \\\\ ñ"))
     }
 
+    @Test fun `recuperar clave envia solo el correo y acepta la respuesta vacia`() = runTest {
+        servidor.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
+        api.recuperarClave("ana@empresa.pe")
+        val pedido = servidor.takeRequest()
+        assertEquals("/auth/v1/recover", pedido.path)
+        assertEquals("llave-publica", pedido.getHeader("apikey"))
+        assertEquals("{\"email\":\"ana@empresa.pe\"}", pedido.body.readUtf8())
+    }
+
+    @Test fun `recuperar clave reporta el limite de envios`() = runTest {
+        servidor.enqueue(MockResponse().setResponseCode(429).setBody("{\"error_code\":\"over_email_send_rate_limit\"}"))
+        assertEquals(TipoErrorApi.LIMITE, (runCatching { api.recuperarClave("a@b.pe") }.exceptionOrNull() as ErrorApi).tipo)
+    }
+
+    @Test fun `recuperar clave sin conexion se reporta como RED`() = runTest {
+        servidor.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+        assertEquals(TipoErrorApi.RED, (runCatching { api.recuperarClave("a@b.pe") }.exceptionOrNull() as ErrorApi).tipo)
+    }
+
     @Test fun `credenciales malas se reportan como CREDENCIALES`() = runTest {
         servidor.enqueue(MockResponse().setResponseCode(400).setBody("""{"error_code":"invalid_credentials","msg":"Invalid login credentials"}"""))
         val e = runCatching { api.iniciarSesion("a@b.pe", "x") }.exceptionOrNull() as ErrorApi

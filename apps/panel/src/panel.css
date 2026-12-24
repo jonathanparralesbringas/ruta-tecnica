@@ -28,6 +28,7 @@
   color: var(--rt-ink-dim);
   font-weight: 700;
   text-decoration: none;
+  white-space: nowrap;
 }
 .rt-nav a:hover {
   background: var(--rt-primary-soft);
@@ -38,6 +39,7 @@
   color: var(--rt-primary-ink);
 }
 .rt-panel__persona {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: var(--rt-3);
@@ -81,6 +83,13 @@
 .rt-migas a {
   color: var(--rt-primary-ink);
   font-weight: 700;
+}
+
+@media (max-width: 900px) {
+  .rt-nav {
+    order: 3;
+    flex-basis: 100%;
+  }
 }
 
 /* ---------- Listas y filas ---------- */

@@ -1,4 +1,4 @@
-# Arquitectura (Sprint 2)
+# Arquitectura (Sprint 3)
 
 ```
 apps/android (Kotlin + Compose) ──── REST (Auth + PostgREST) ───┐
@@ -26,6 +26,12 @@ apps/panel (React) ─► @ruta/core ─► supabase-js ────────
 13. **Cliente de Supabase detrás de una interfaz (Android).** `ApiSupabase` se implementa con OkHttp sobre la API REST (`ApiSupabaseHttp`); el resto de la app y las pruebas no dependen de la biblioteca. Si se cambia de cliente, solo cambia esa clase.
 14. **La app abre sin internet.** La sesión (tokens y perfil) se guarda cifrada con el Keystore de Android. Al abrir, con red se confirma que la cuenta sigue activa; sin red se usa lo guardado. Un supervisor o administrador no puede usar la app del técnico.
 15. **Se prueba en un teléfono real.** `./gradlew apkDePrueba` deja un APK por sprint; el emulador va lento y da falsa confianza.
+16. **Operaciones de varios pasos, en una función de base de datos.** `crear_orden` (orden + checklist copiado + bitácora) y `crear_tipo_servicio` (tipo + pasos) se ejecutan como una sola transacción con los permisos de quien llama (`SECURITY INVOKER`): o se guarda todo o nada, y RLS sigue mandando.
+17. **El checklist se copia a la orden.** Editar un tipo de servicio no cambia las órdenes ya creadas.
+18. **Crear usuarios exige la llave de servicio, que nunca va al navegador.** Lo hace la Edge Function `crear-usuario`: valida el token, comprueba que quien llama es un administrador activo, crea la cuenta con una clave temporal aleatoria y el perfil en la empresa DEL ADMINISTRADOR (nunca la que mande el cliente); si el perfil falla, borra la cuenta. La lógica vive aparte (`logica.ts`) para probarla sin Deno. La clave temporal se muestra una sola vez y no se guarda. La llave `service_role` necesita permisos de tabla (migración `…0005`).
+19. **Desactivar no borra.** Un usuario desactivado conserva su historial; las políticas le devuelven vacío en todo, aunque su token siga vivo hasta 1 hora.
+20. **Capa de datos intercambiable.** `RepositorioDatos` (en `@ruta/core`) tiene una versión Supabase y otra en memoria para el modo de ejemplo; las validaciones son funciones puras compartidas.
+21. **Recuperar contraseña sin revelar cuentas.** Se responde igual exista o no el correo. El enlace del correo necesita que en Supabase (Authentication → URL Configuration) la dirección del panel desplegado esté permitida; mientras el panel no esté publicado, solo se puede probar la parte de «pedir el enlace».
 
 ## Pendiente por diseñar
 

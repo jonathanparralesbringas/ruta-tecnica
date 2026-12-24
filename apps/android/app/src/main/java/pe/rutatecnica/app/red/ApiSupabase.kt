@@ -11,7 +11,7 @@ data class TokensAuth(
     val email: String,
 )
 
-enum class TipoErrorApi { CREDENCIALES, RED, SESION_CADUCADA, OTRO }
+enum class TipoErrorApi { CREDENCIALES, RED, SESION_CADUCADA, LIMITE, OTRO }
 
 class ErrorApi(val tipo: TipoErrorApi, mensaje: String = tipo.name, causa: Throwable? = null) :
     Exception(mensaje, causa)
@@ -28,4 +28,7 @@ interface ApiSupabase {
     /** `null` si el usuario no tiene perfil (o las políticas de acceso no se lo dejan ver). */
     suspend fun leerPerfil(accessToken: String, userId: String): Perfil?
     suspend fun cerrarSesion(accessToken: String)
+
+    /** Pide el correo de recuperación. Supabase responde igual exista o no la cuenta. */
+    suspend fun recuperarClave(email: String)
 }

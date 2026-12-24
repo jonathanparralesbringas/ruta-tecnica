@@ -102,6 +102,17 @@ class ApiSupabaseHttp(
         runCatching { ejecutar(pedido).close() }
     }
 
+    override suspend fun recuperarClave(email: String) {
+        val cuerpo = """{"email":${json.encodeToString(email)}}"""
+        ejecutar(pedido("/auth/v1/recover").post(cuerpo.toRequestBody(tipoJson)).build()).use {
+            when {
+                it.isSuccessful -> Unit
+                it.code == 429 -> throw ErrorApi(TipoErrorApi.LIMITE)
+                else -> throw ErrorApi(TipoErrorApi.OTRO, "HTTP ${it.code}")
+            }
+        }
+    }
+
     private fun Response.texto(): String = body?.string().orEmpty()
 
     private fun pedido(ruta: String) = Request.Builder().url(base + ruta).header("apikey", llave)

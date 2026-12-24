@@ -14,6 +14,7 @@ import pe.rutatecnica.app.ui.ModeloAuth
 import pe.rutatecnica.app.ui.PantallaCarga
 import pe.rutatecnica.app.ui.PantallaInicio
 import pe.rutatecnica.app.ui.PantallaLogin
+import pe.rutatecnica.app.ui.PantallaRecuperar
 import pe.rutatecnica.app.ui.TemaRutaTecnica
 
 class MainActivity : ComponentActivity() {
@@ -31,9 +32,15 @@ class MainActivity : ComponentActivity() {
                 )
                 val estado by modelo.estado.collectAsStateWithLifecycle()
                 val login by modelo.login.collectAsStateWithLifecycle()
+                val recuperar by modelo.recuperar.collectAsStateWithLifecycle()
                 when (val e = estado) {
                     EstadoApp.Cargando -> PantallaCarga()
-                    EstadoApp.SinSesion -> PantallaLogin(login, modelo::entrar, modelo::limpiarError)
+                    EstadoApp.SinSesion ->
+                        if (recuperar.visible) {
+                            PantallaRecuperar(recuperar, modelo::pedirEnlace, modelo::cerrarRecuperar)
+                        } else {
+                            PantallaLogin(login, modelo::entrar, modelo::limpiarError, modelo::abrirRecuperar)
+                        }
                     is EstadoApp.ConSesion -> PantallaInicio(e.sesion, modelo::salir)
                 }
             }

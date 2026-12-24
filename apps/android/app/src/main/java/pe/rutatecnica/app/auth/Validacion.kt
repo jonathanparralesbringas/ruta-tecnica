@@ -14,12 +14,20 @@ object Mensajes {
     const val ROL_NO_PERMITIDO = "Esta app es para técnicos. Supervisores y administradores usan el panel web."
     const val RED = "No pudimos conectar. Revisa tu internet e inténtalo de nuevo."
     const val DESCONOCIDO = "Algo salió mal. Inténtalo de nuevo."
+    const val LIMITE = "Pediste muchos enlaces seguidos. Espera unos minutos e inténtalo de nuevo."
 }
 
 /** Error de validación del formulario: dice en qué campo está. */
 data class ErrorValidacion(val campo: Campo, val mensaje: String)
 
 private val CORREO = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$")
+
+/** Valida solo el correo (recuperar contraseña). Devuelve el mensaje de error o `null`. */
+fun validarCorreo(correo: String): String? {
+    val c = correo.trim()
+    if (c.isEmpty()) return Mensajes.CORREO_VACIO
+    return if (CORREO.matches(c)) null else Mensajes.CORREO_INVALIDO
+}
 
 /** Valida el formulario de inicio de sesión. Devuelve `null` si todo está bien. */
 fun validarCredenciales(correo: String, clave: String): ErrorValidacion? {

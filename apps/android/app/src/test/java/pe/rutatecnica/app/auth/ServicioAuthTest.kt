@@ -29,6 +29,8 @@ private class ApiFalsa : ApiSupabase {
     var errorPerfil: ErrorApi? = null
     var perfil: Perfil? = PERFIL_TECNICO
     var cierres = 0
+    var errorRecuperar: ErrorApi? = null
+    val correosRecuperados = mutableListOf<String>()
     var refrescos = 0
 
     override suspend fun iniciarSesion(email: String, clave: String): TokensAuth {
@@ -49,6 +51,11 @@ private class ApiFalsa : ApiSupabase {
     }
 
     override suspend fun cerrarSesion(accessToken: String) { cierres++ }
+
+    override suspend fun recuperarClave(email: String) {
+        errorRecuperar?.let { throw it }
+        correosRecuperados += email
+    }
 }
 
 private val PERFIL_TECNICO = Perfil("u1", "e1", "Ana Ríos", Rol.TECNICO, true)
@@ -198,6 +205,27 @@ class ServicioAuthTest {
         almacen.actual = guardada(perfil = PERFIL_TECNICO.copy(rol = Rol.ADMIN))
         assertNull(servicio.restaurar())
         assertNull(almacen.actual)
+    }
+
+    // --- recuperar contraseña
+    @Test fun `recuperar pide el enlace con el correo sin espacios`() = runTest {
+        assertEquals(ResultadoRecuperacion.Enviado, servicio.recuperarClave("  ana@empresa.pe "))
+        assertEquals(listOf("ana@empresa.pe"), api.correosRecuperados)
+    }
+
+    @Test fun `recuperar valida el correo antes de llamar al servidor`() = runTest {
+        assertEquals(ResultadoRecuperacion.Fallo(Mensajes.CORREO_VACIO), servicio.recuperarClave("  "))
+        assertEquals(ResultadoRecuperacion.Fallo(Mensajes.CORREO_INVALIDO), servicio.recuperarClave("ana"))
+        assertTrue(api.correosRecuperados.isEmpty())
+    }
+
+    @Test fun `recuperar explica la falta de red y el limite de envios`() = runTest {
+        api.errorRecuperar = ErrorApi(TipoErrorApi.RED)
+        assertEquals(ResultadoRecuperacion.Fallo(Mensajes.RED), servicio.recuperarClave("ana@empresa.pe"))
+        api.errorRecuperar = ErrorApi(TipoErrorApi.LIMITE)
+        assertEquals(ResultadoRecuperacion.Fallo(Mensajes.LIMITE), servicio.recuperarClave("ana@empresa.pe"))
+        api.errorRecuperar = ErrorApi(TipoErrorApi.OTRO)
+        assertEquals(ResultadoRecuperacion.Fallo(Mensajes.DESCONOCIDO), servicio.recuperarClave("ana@empresa.pe"))
     }
 
     // --- cerrar sesión

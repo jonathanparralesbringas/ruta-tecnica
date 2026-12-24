@@ -14,6 +14,12 @@ sealed interface ResultadoAuth {
     data class Fallo(val codigo: CodigoError, val mensaje: String, val campo: Campo? = null) : ResultadoAuth
 }
 
+/** Resultado de pedir el enlace de recuperación: `Enviado` no revela si la cuenta existe. */
+sealed interface ResultadoRecuperacion {
+    data object Enviado : ResultadoRecuperacion
+    data class Fallo(val mensaje: String) : ResultadoRecuperacion
+}
+
 /**
  * Inicio de sesión del técnico. Reglas (las mismas del panel web):
  *  - un solo mensaje para correo o contraseña malos (no se revela cuál falló);
@@ -65,6 +71,22 @@ class ServicioAuth(
      * Recupera la sesión al abrir la app. Con internet confirma que la cuenta sigue activa; sin
      * internet usa lo guardado, para que el técnico pueda abrir su agenda sin señal.
      */
+    suspend fun recuperarClave(correo: String): ResultadoRecuperacion {
+        validarCorreo(correo)?.let { return ResultadoRecuperacion.Fallo(it) }
+        return try {
+            api.recuperarClave(correo.trim())
+            ResultadoRecuperacion.Enviado
+        } catch (e: ErrorApi) {
+            ResultadoRecuperacion.Fallo(
+                when (e.tipo) {
+                    TipoErrorApi.RED -> Mensajes.RED
+                    TipoErrorApi.LIMITE -> Mensajes.LIMITE
+                    else -> Mensajes.DESCONOCIDO
+                },
+            )
+        }
+    }
+
     suspend fun restaurar(): Sesion? {
         var sesion = almacen.leer() ?: return null
         if (sesion.perfil.rol != Rol.TECNICO) return cerrarLocal()
