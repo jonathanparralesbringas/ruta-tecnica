@@ -25,7 +25,7 @@ describe('repositorio de demostración', () => {
     expect((await r.listarClientes()).length).toBeGreaterThan(1);
     expect((await r.listarSitios()).length).toBeGreaterThan(1);
     expect((await r.listarTiposServicio())[0]!.pasos.length).toBeGreaterThan(0);
-    expect((await r.listarOrdenes()).length).toBeGreaterThan(0);
+    expect((await r.buscarOrdenes({ pagina: 1 })).ordenes.length).toBeGreaterThan(0);
   });
 
   it('clientes: crea, valida y actualiza', async () => {
@@ -66,7 +66,7 @@ describe('repositorio de demostración', () => {
       tipoServicioNombre: expect.any(String),
     });
     expect(b.numero).toBe(a.numero + 1);
-    expect((await r.listarOrdenes())[0]!.id).toBe(b.id); // la más reciente primero
+    expect((await r.buscarOrdenes({ pagina: 1 })).ordenes[0]!.id).toBe(b.id); // la más reciente primero
   });
 
   it('órdenes: el sitio debe ser del cliente, y el técnico debe ser un técnico', async () => {
@@ -153,5 +153,78 @@ describe('repositorio de demostración', () => {
       codigo: 'validacion',
     });
     expect((await r.cambiarActivoUsuario(TECNICO.userId, true)).activo).toBe(true);
+  });
+});
+
+describe('repositorio de demostración · flujo de órdenes', () => {
+  it('busca por texto, número, estado, técnico y fecha, y pagina', async () => {
+    const r = crearRepositorioDemo(SUPERVISOR);
+    for (let i = 0; i < 30; i++) await r.crearOrden(orden({ descripcion: `Trabajo ${i}` }));
+    const p1 = await r.buscarOrdenes({ pagina: 1 });
+    const p2 = await r.buscarOrdenes({ pagina: 2 });
+    expect(p1.total).toBe(32);
+    expect(p1.ordenes).toHaveLength(25);
+    expect(p2.ordenes).toHaveLength(7);
+    expect(p1.ordenes[0]!.numero).toBeGreaterThan(p2.ordenes[0]!.numero);
+
+    expect((await r.buscarOrdenes({ pagina: 1, texto: 'trabajo 7' })).total).toBe(1);
+    expect(
+      (await r.buscarOrdenes({ pagina: 1, texto: '1', tamano: 100 })).ordenes.some(
+        (o) => o.numero === 1,
+      ),
+    ).toBe(true);
+    expect((await r.buscarOrdenes({ pagina: 1, texto: 'AREQUIPA' })).total).toBeGreaterThan(0); // dirección
+    expect((await r.buscarOrdenes({ pagina: 1, estado: 'asignada' })).total).toBe(1);
+    expect((await r.buscarOrdenes({ pagina: 1, tecnicoId: TECNICO.userId })).total).toBe(1);
+    expect((await r.buscarOrdenes({ pagina: 1, clienteId: 'c2' })).total).toBe(1);
+    expect(
+      (await r.buscarOrdenes({ pagina: 1, desde: '2000-01-01', hasta: '2000-01-02' })).total,
+    ).toBe(0);
+  });
+
+  it('asignar y reasignar cambian el estado y dejan bitácora', async () => {
+    const r = crearRepositorioDemo(SUPERVISOR);
+    await r.asignarOrden('o2', TECNICO.userId);
+    let d = await r.obtenerOrden('o2');
+    expect(d).toMatchObject({ estado: 'asignada', tecnicoNombre: 'Carlos Mendoza' });
+    expect(d.eventos.map((e) => e.tipo)).toEqual([
+      'orden_creada',
+      'tecnico_cambiado',
+      'estado_cambiado',
+    ]);
+    await r.asignarOrden('o2', null);
+    d = await r.obtenerOrden('o2');
+    expect(d).toMatchObject({ estado: 'pendiente', tecnicoId: null });
+    await expect(r.asignarOrden('o2', null)).rejects.toMatchObject({ codigo: 'validacion' });
+    await expect(r.asignarOrden('o2', SUPERVISOR.userId)).rejects.toMatchObject({
+      codigo: 'validacion',
+    });
+  });
+
+  it('cancelar guarda el motivo, y una orden cerrada ya no se toca', async () => {
+    const r = crearRepositorioDemo(SUPERVISOR);
+    await r.cancelarOrden('o1', '  Cliente reprogramó ');
+    const d = await r.obtenerOrden('o1');
+    expect(d.estado).toBe('cancelada');
+    expect(d.eventos.at(-1)).toMatchObject({
+      estadoNuevo: 'cancelada',
+      motivo: 'Cliente reprogramó',
+    });
+    await expect(r.cancelarOrden('o1', '')).rejects.toMatchObject({ codigo: 'validacion' });
+    await expect(r.asignarOrden('o1', TECNICO.userId)).rejects.toMatchObject({
+      codigo: 'validacion',
+    });
+  });
+
+  it('un técnico no asigna ni cancela', async () => {
+    const r = crearRepositorioDemo(TECNICO);
+    await expect(r.asignarOrden('o2', TECNICO.userId)).rejects.toMatchObject({ codigo: 'permiso' });
+    await expect(r.cancelarOrden('o1', 'x')).rejects.toMatchObject({ codigo: 'permiso' });
+  });
+
+  it('las observaciones se guardan al crear', async () => {
+    const r = crearRepositorioDemo(SUPERVISOR);
+    const o = await r.crearOrden(orden({ observaciones: '  Llevar escalera ' }));
+    expect(o.observaciones).toBe('Llevar escalera');
   });
 });

@@ -177,12 +177,13 @@ fun Tarjeta(modifier: Modifier = Modifier, contenido: @Composable () -> Unit) {
     ) { contenido() }
 }
 
-enum class Tono { PRIMARIO, EXITO, PELIGRO }
+enum class Tono { NEUTRO, PRIMARIO, EXITO, PELIGRO }
 
 /** Etiqueta de estado: texto sobre fondo suave, con contraste AA. */
 @Composable
 fun Etiqueta(texto: String, tono: Tono = Tono.PRIMARIO) {
     val (fondo, tinta) = when (tono) {
+        Tono.NEUTRO -> Paleta.SUPERFICIE_SUAVE to Paleta.TINTA_SUAVE
         Tono.PRIMARIO -> Paleta.PRIMARIO_SUAVE to Paleta.PRIMARIO_TINTA
         Tono.EXITO -> Paleta.EXITO_SUAVE to Paleta.EXITO_TINTA
         Tono.PELIGRO -> Paleta.PELIGRO_SUAVE to Paleta.PELIGRO_TINTA

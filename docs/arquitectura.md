@@ -1,4 +1,4 @@
-# Arquitectura (Sprint 3)
+# Arquitectura (Sprint 4)
 
 ```
 apps/android (Kotlin + Compose) ──── REST (Auth + PostgREST) ───┐
@@ -32,6 +32,14 @@ apps/panel (React) ─► @ruta/core ─► supabase-js ────────
 19. **Desactivar no borra.** Un usuario desactivado conserva su historial; las políticas le devuelven vacío en todo, aunque su token siga vivo hasta 1 hora.
 20. **Capa de datos intercambiable.** `RepositorioDatos` (en `@ruta/core`) tiene una versión Supabase y otra en memoria para el modo de ejemplo; las validaciones son funciones puras compartidas.
 21. **Recuperar contraseña sin revelar cuentas.** Se responde igual exista o no el correo. El enlace del correo necesita que en Supabase (Authentication → URL Configuration) la dirección del panel desplegado esté permitida; mientras el panel no esté publicado, solo se puede probar la parte de «pedir el enlace».
+
+22. **Las transiciones de estado se validan en la base de datos.** `transicion_permitida(de, a, rol)` y un disparador rechazan lo inválido (error `RT001`, que la capa de datos convierte en un mensaje claro). Avanzar en campo (asignada → en camino → en ejecución → completada) puede hacerlo cualquiera con rol; cancelar, retroceder y reasignar, solo supervisor o administrador; completada y cancelada son finales. `@ruta/core` tiene una copia pura de la regla (`estados.ts`) para validar en pantalla, y una prueba por tabla de verdad en cada lado.
+23. **La bitácora se escribe sola.** Un disparador registra cada cambio de estado y de técnico con quién, cuándo y desde dónde: el origen viaja en la cabecera `x-origen` (`panel` o `app`), y las coordenadas (Sprint 5) en `x-latitud` / `x-longitud`; el motivo de una cancelación, en una variable de la transacción. Así ningún cliente puede olvidarse de registrar, ni registrar de menos.
+24. **Búsqueda en el servidor.** `buscar_ordenes` filtra por estado, técnico, prioridad, cliente, rango de fechas y texto (número, descripción, cliente, sitio, dirección), pagina y devuelve el total en la misma consulta; los comodines `%` y `_` del texto se buscan literales. RLS sigue mandando: un técnico solo busca entre las suyas.
+25. **Reasignar = cambiar `tecnico_id`.** La orden desaparece de la agenda del anterior porque RLS solo deja ver las propias; no hay lógica extra en la app. Desasignar vuelve la orden a pendiente.
+26. **Agenda por día en la zona del teléfono.** La app pide `[00:00, 00:00 del día siguiente)` calculado en la zona del dispositivo (no «+24 h», por los cambios de hora) y ordena por hora y número. Una orden que la app no entiende (estado nuevo) se omite en vez de romper toda la agenda.
+27. **Token siempre vigente.** `ServicioAuth.tokenValido()` renueva el token un minuto antes de que caduque y lo guarda; la agenda lo pide en cada consulta. Sin red no borra la sesión.
+28. **Llamar y navegar con Intents, sin permisos.** «Llamar» abre el marcador (`ACTION_DIAL`) con el número limpio; «Cómo llegar» usa `geo:` con coordenadas o, si el sitio no las tiene, con la dirección escrita; si ninguna app de mapas responde, abre el mapa en el navegador. Los textos se arman en `Contacto` (sin Android) y se prueban sin teléfono.
 
 ## Pendiente por diseñar
 

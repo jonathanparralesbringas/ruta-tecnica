@@ -6,7 +6,7 @@ App Android nativa (Kotlin) y panel web para empresas de servicios en campo (int
 
 ## Estado
 
-Sprint 3 de 11 · Panel con clientes y sitios, tipos de servicio con checklist, creación de órdenes y gestión de usuarios; recuperación de contraseña en panel y app Android (APK de prueba).
+Sprint 4 de 11 · Órdenes de principio a fin: el panel asigna, reasigna, cancela, filtra y busca con paginación y muestra el historial de cada orden; la app Android muestra la agenda del técnico por día, el detalle de la orden, «Llamar» y «Cómo llegar» (APK de prueba).
 
 Cada sprint termina con un APK instalable que se prueba en un teléfono real (no en el emulador).
 

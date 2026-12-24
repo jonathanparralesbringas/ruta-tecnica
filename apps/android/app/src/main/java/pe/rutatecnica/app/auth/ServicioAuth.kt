@@ -117,6 +117,25 @@ class ServicioAuth(
         return sesion.aSesion()
     }
 
+    /**
+     * Un token de acceso vigente para pedir datos: renueva el guardado si está por caducar.
+     * Lanza [ErrorApi] (`SESION_CADUCADA` si ya no hay sesión o el servidor rechaza el refresco,
+     * `RED` si no hay internet para renovarlo).
+     */
+    suspend fun tokenValido(): String {
+        var sesion = almacen.leer() ?: throw ErrorApi(TipoErrorApi.SESION_CADUCADA)
+        if (sesion.caducaEn - MARGEN_SEG <= ahora()) {
+            val nuevos = api.refrescar(sesion.refreshToken)
+            sesion = sesion.copy(
+                accessToken = nuevos.accessToken,
+                refreshToken = nuevos.refreshToken,
+                caducaEn = nuevos.caducaEn,
+            )
+            almacen.guardar(sesion)
+        }
+        return sesion.accessToken
+    }
+
     suspend fun cerrarSesion() {
         val guardada = almacen.leer()
         almacen.borrar() // primero lo local: aunque falle la red, el teléfono queda sin datos de sesión

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { aCliente, aOrden, aSitio, aTipoServicio, aUsuario, traducirError } from './supabase';
+import {
+  aCliente,
+  aEvento,
+  aOrden,
+  aOrdenBusqueda,
+  aSitio,
+  aTipoServicio,
+  aUsuario,
+  limitesDelDia,
+  traducirError,
+} from './supabase';
 
 describe('traducirError', () => {
   it('permisos (RLS o función)', () => {
@@ -132,5 +142,68 @@ describe('conversión de filas', () => {
     expect(aUsuario({ id: 'u', nombre_completo: 'X', rol: 'jefazo', activo: true }).rol).toBe(
       'tecnico',
     );
+  });
+});
+
+describe('búsqueda de órdenes y bitácora', () => {
+  it('limitesDelDia: el hasta incluye todo ese día', () => {
+    const { desde, hasta } = limitesDelDia('2027-01-04', '2027-01-04');
+    expect(new Date(hasta!).getTime() - new Date(desde!).getTime()).toBeGreaterThanOrEqual(
+      23 * 3600 * 1000,
+    );
+    expect(limitesDelDia()).toEqual({ desde: null, hasta: null });
+    expect(limitesDelDia('no-es-fecha', undefined).desde).toBeNull();
+  });
+
+  it('aOrdenBusqueda toma los nombres que ya trae la función', () => {
+    const o = aOrdenBusqueda({
+      id: 'o',
+      numero: 7,
+      cliente_id: 'c',
+      cliente_nombre: 'Torre',
+      sitio_id: 's',
+      sitio_nombre: 'Sede',
+      tipo_servicio_id: null,
+      tipo_servicio_nombre: null,
+      tecnico_id: 't',
+      tecnico_nombre: 'Ana',
+      prioridad: 'alta',
+      estado: 'asignada',
+      descripcion: null,
+      observaciones: 'Llevar escalera',
+      programada_para: '2027-01-04T14:00:00+00:00',
+      total: 40,
+    });
+    expect(o).toMatchObject({
+      numero: 7,
+      clienteNombre: 'Torre',
+      tecnicoNombre: 'Ana',
+      observaciones: 'Llevar escalera',
+    });
+  });
+
+  it('aEvento lee origen, motivo y nombres del detalle, y es tolerante con datos raros', () => {
+    const e = aEvento({
+      id: 'e',
+      tipo: 'estado_cambiado',
+      estado_anterior: 'asignada',
+      estado_nuevo: 'cancelada',
+      creado_en: '2027-01-04T10:00:00Z',
+      usuario: { nombre_completo: 'Lucía' },
+      detalle: { origen: 'panel', motivo: 'Cliente canceló' },
+    });
+    expect(e).toMatchObject({
+      usuarioNombre: 'Lucía',
+      origen: 'panel',
+      motivo: 'Cliente canceló',
+      estadoNuevo: 'cancelada',
+    });
+    const raro = aEvento({ id: 'e', tipo: 'x', creado_en: 'y', detalle: null, usuario: null });
+    expect(raro).toMatchObject({ origen: 'desconocido', motivo: null, usuarioNombre: null });
+  });
+
+  it('los errores de reglas de negocio llegan con su mensaje', () => {
+    const e = traducirError({ code: 'RT001', message: 'La orden ya tiene ese técnico' });
+    expect(e).toMatchObject({ codigo: 'validacion', message: 'La orden ya tiene ese técnico' });
   });
 });

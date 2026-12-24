@@ -4,6 +4,8 @@ export * from './sesion';
 export { crearAuthSupabase, type SupabaseLike, type OpcionesAuth } from './auth-supabase';
 export * from './datos/tipos';
 export * from './datos/validacion';
+export * from './datos/eventos';
+export { transicionPermitida } from './datos/estados';
 export { crearRepositorioDemo } from './datos/demo';
 export { crearRepositorioSupabase, traducirError } from './datos/supabase';
 export { crearAuthDemo, USUARIOS_DEMO, CLAVE_DEMO } from './auth-demo';

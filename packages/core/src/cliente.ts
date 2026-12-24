@@ -39,6 +39,8 @@ export function crearServicios(env: ConfiguracionEntorno, urlRecuperacion?: stri
   }
   const cliente = createClient(url, llave, {
     auth: { persistSession: true, autoRefreshToken: true },
+    // La base de datos anota desde dónde se hizo cada cambio (bitácora de órdenes).
+    global: { headers: { 'x-origen': 'panel' } },
   });
   return {
     auth: crearAuthSupabase(cliente as unknown as SupabaseLike, { urlRecuperacion }),

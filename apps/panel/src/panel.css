@@ -279,3 +279,44 @@ a.rt-fila__titulo:hover {
 .rt-checklist small {
   color: var(--rt-ink-dim);
 }
+
+/* ---------- Detalle de orden y paginación ---------- */
+.rt-datos {
+  display: grid;
+  grid-template-columns: minmax(120px, 180px) 1fr;
+  gap: var(--rt-2) var(--rt-4);
+  margin: 0;
+}
+.rt-datos dt {
+  color: var(--rt-ink-dim);
+  font-weight: 700;
+  font-size: 14px;
+}
+.rt-datos dd {
+  margin: 0;
+}
+.rt-historial {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 var(--rt-4);
+  border-left: 3px solid var(--rt-primary-soft);
+  display: flex;
+  flex-direction: column;
+  gap: var(--rt-3);
+}
+.rt-historial li {
+  display: flex;
+  flex-direction: column;
+}
+.rt-historial__texto {
+  font-weight: 700;
+}
+.rt-paginacion {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--rt-4);
+}
+.rt-paginacion .rt-btn {
+  min-height: var(--rt-touch);
+}

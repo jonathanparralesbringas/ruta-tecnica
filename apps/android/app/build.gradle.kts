@@ -28,8 +28,8 @@ android {
         applicationId = "pe.rutatecnica.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0-sprint$sprint"
+        versionCode = 4
+        versionName = "0.4.0-sprint$sprint"
 
         buildConfigField("String", "SUPABASE_URL", "\"${supabase.getProperty("supabase.url", "").trim()}\"")
         buildConfigField("String", "SUPABASE_CLAVE", "\"${supabase.getProperty("supabase.clave", "").trim()}\"")

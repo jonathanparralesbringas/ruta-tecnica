@@ -1,14 +1,21 @@
 import { USUARIOS_DEMO } from '../auth-demo';
+import { transicionPermitida } from './estados';
 import type { Sesion } from '../tipos';
 import {
   ErrorDatos,
+  TAMANO_PAGINA,
   type Cliente,
   type DatosCliente,
   type DatosOrden,
   type DatosSitio,
   type DatosTipoServicio,
   type DatosUsuario,
+  type DetalleOrden,
+  type EstadoOrden,
+  type EventoOrden,
+  type FiltrosOrdenes,
   type Orden,
+  type PaginaOrdenes,
   type RepositorioDatos,
   type Sitio,
   type TipoServicio,
@@ -155,6 +162,7 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
       prioridad: 'normal',
       estado: 'asignada',
       descripcion: 'Equipo del piso 3 no enfría.',
+      observaciones: 'Pedir el acceso en recepción.',
       programadaPara: hoy.toISOString(),
     },
     {
@@ -171,10 +179,60 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
       prioridad: 'alta',
       estado: 'pendiente',
       descripcion: null,
+      observaciones: null,
       programadaPara: new Date(hoy.getTime() + 86400000).toISOString(),
     },
   ];
   let numeroOrden = 2;
+  const eventos = new Map<string, EventoOrden[]>();
+  const registrar = (
+    ordenId: string,
+    e: Partial<EventoOrden> & Pick<EventoOrden, 'tipo'>,
+  ): void => {
+    const lista = eventos.get(ordenId) ?? [];
+    lista.push({
+      id: nuevoId(),
+      estadoAnterior: null,
+      estadoNuevo: null,
+      usuarioNombre: sesion.perfil.nombreCompleto,
+      creadoEn: new Date().toISOString(),
+      origen: 'panel',
+      motivo: null,
+      tecnicoAnterior: null,
+      tecnicoNuevo: null,
+      ...e,
+    });
+    eventos.set(ordenId, lista);
+  };
+  for (const o of ordenes) {
+    registrar(o.id, {
+      tipo: 'orden_creada',
+      estadoNuevo: o.estado,
+      usuarioNombre: 'Lucía Paredes',
+    });
+  }
+  const cambiarEstado = (o: Orden, nuevo: EstadoOrden, motivo: string | null = null) => {
+    if (!transicionPermitida(o.estado, nuevo, rol)) {
+      throw new ErrorDatos('validacion', `No se puede pasar una orden de ${o.estado} a ${nuevo}`);
+    }
+    registrar(o.id, {
+      tipo: 'estado_cambiado',
+      estadoAnterior: o.estado,
+      estadoNuevo: nuevo,
+      motivo,
+    });
+    o.estado = nuevo;
+  };
+  const exigirCoordinacion = () => {
+    if (rol === 'tecnico') {
+      throw new ErrorDatos('permiso', 'Solo un supervisor o administrador puede hacer esto.');
+    }
+  };
+  const buscar = (id: string) => {
+    const o = ordenes.find((x) => x.id === id);
+    if (!o) throw new ErrorDatos('validacion', 'No se encontró la orden');
+    return o;
+  };
 
   const clienteDe = (d: DatosCliente) => ({
     nombre: d.nombre.trim(),
@@ -251,8 +309,79 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
       return t;
     },
 
-    async listarOrdenes() {
-      return [...ordenes].sort((a, b) => b.numero - a.numero);
+    async buscarOrdenes(f: FiltrosOrdenes): Promise<PaginaOrdenes> {
+      const texto = f.texto?.trim().toLowerCase() ?? '';
+      const dia = (d: string) => new Date(`${d}T00:00:00`);
+      const desde = f.desde ? dia(f.desde).getTime() : null;
+      const hasta = f.hasta ? dia(f.hasta).getTime() + 86400000 : null;
+      const direccion = (o: Orden) => sitios.find((s) => s.id === o.sitioId)?.direccion ?? '';
+      const todas = ordenes
+        .filter(
+          (o) =>
+            (!f.estado || o.estado === f.estado) &&
+            (!f.tecnicoId || o.tecnicoId === f.tecnicoId) &&
+            (!f.prioridad || o.prioridad === f.prioridad) &&
+            (!f.clienteId || o.clienteId === f.clienteId) &&
+            (desde === null || new Date(o.programadaPara).getTime() >= desde) &&
+            (hasta === null || new Date(o.programadaPara).getTime() < hasta) &&
+            (texto === '' ||
+              String(o.numero) === texto ||
+              [o.descripcion, o.clienteNombre, o.sitioNombre, direccion(o)].some((t) =>
+                t?.toLowerCase().includes(texto),
+              )),
+        )
+        .sort((a, b) => b.numero - a.numero);
+      const tamano = Math.min(Math.max(f.tamano ?? TAMANO_PAGINA, 1), 100);
+      const inicio = (Math.max(f.pagina, 1) - 1) * tamano;
+      return {
+        ordenes: todas.slice(inicio, inicio + tamano).map((o) => ({ ...o })),
+        total: todas.length,
+      };
+    },
+    async obtenerOrden(id): Promise<DetalleOrden> {
+      const o = buscar(id);
+      return {
+        ...o,
+        sitioDireccion: sitios.find((s) => s.id === o.sitioId)?.direccion ?? '',
+        eventos: [...(eventos.get(id) ?? [])],
+      };
+    },
+    async asignarOrden(id, tecnicoId) {
+      exigirCoordinacion();
+      const o = buscar(id);
+      if (o.estado === 'completada' || o.estado === 'cancelada') {
+        throw new ErrorDatos(
+          'validacion',
+          `No se puede cambiar el técnico de una orden ${o.estado}`,
+        );
+      }
+      if (tecnicoId === o.tecnicoId) {
+        throw new ErrorDatos('validacion', 'La orden ya tiene ese técnico');
+      }
+      const tecnico = tecnicoId
+        ? usuarios.find((u) => u.id === tecnicoId && u.rol === 'tecnico' && u.activo)
+        : undefined;
+      if (tecnicoId && !tecnico) throw new ErrorDatos('validacion', 'Elige un técnico activo');
+      registrar(o.id, {
+        tipo: 'tecnico_cambiado',
+        tecnicoAnterior: o.tecnicoNombre,
+        tecnicoNuevo: tecnico?.nombreCompleto ?? null,
+      });
+      o.tecnicoId = tecnico?.id ?? null;
+      o.tecnicoNombre = tecnico?.nombreCompleto ?? null;
+      const nuevo: EstadoOrden = tecnico ? 'asignada' : 'pendiente';
+      if (nuevo !== o.estado) cambiarEstado(o, nuevo);
+    },
+    async cancelarOrden(id, motivo) {
+      exigirCoordinacion();
+      const o = buscar(id);
+      if (o.estado === 'completada' || o.estado === 'cancelada') {
+        throw new ErrorDatos(
+          'validacion',
+          `No se puede cancelar una orden ${o.estado === 'completada' ? 'completada' : 'ya cancelada'}`,
+        );
+      }
+      cambiarEstado(o, 'cancelada', vacioANull(motivo));
     },
     async crearOrden(d: DatosOrden) {
       if (rol === 'tecnico')
@@ -286,10 +415,12 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
         prioridad: d.prioridad,
         estado: tecnico ? 'asignada' : 'pendiente',
         descripcion: vacioANull(d.descripcion),
+        observaciones: vacioANull(d.observaciones),
         programadaPara: new Date(d.programadaPara).toISOString(),
       };
       ordenes.push(o);
-      return o;
+      registrar(o.id, { tipo: 'orden_creada', estadoNuevo: o.estado });
+      return { ...o };
     },
 
     async listarUsuarios() {

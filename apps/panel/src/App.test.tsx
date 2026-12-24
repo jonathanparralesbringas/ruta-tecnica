@@ -147,7 +147,9 @@ describe('Panel · catálogos y órdenes (modo ejemplo)', () => {
     await userEvent.selectOptions(sitio, 'Sede principal');
     await userEvent.selectOptions(screen.getByLabelText('Técnico (opcional)'), 'Carlos Mendoza');
     await userEvent.click(screen.getByRole('button', { name: 'Crear orden' }));
-    expect(await screen.findByText(/#3 · Edificio Torre Centro/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('link', { name: /#3 · Edificio Torre Centro/ }),
+    ).toBeInTheDocument();
   });
 
   it('exige cliente y sitio al crear una orden', async () => {
@@ -203,5 +205,81 @@ describe('Panel · catálogos y órdenes (modo ejemplo)', () => {
     expect(
       await screen.findByRole('button', { name: 'Reactivar a Luis Soto' }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('Panel · flujo de órdenes (modo ejemplo)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    window.location.hash = '';
+  });
+
+  it('filtra por estado y busca por texto, y se puede limpiar', async () => {
+    await entrarComo('supervisor');
+    await screen.findByRole('heading', { name: 'Órdenes de trabajo' });
+    expect(await screen.findByText('2 órdenes')).toBeInTheDocument();
+
+    await userEvent.selectOptions(screen.getByLabelText('Estado'), 'Pendiente');
+    expect(await screen.findByText('1 orden')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Clínica San Felipe/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Edificio Torre Centro/ })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
+    expect(await screen.findByText('2 órdenes')).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('Buscar'), 'torre');
+    await userEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    expect(await screen.findByText('1 orden')).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText('Buscar'));
+    await userEvent.type(screen.getByLabelText('Buscar'), 'zzz');
+    await userEvent.click(screen.getByRole('button', { name: 'Buscar' }));
+    expect(await screen.findByText('Ninguna orden coincide con estos filtros')).toBeInTheDocument();
+  });
+
+  it('asigna una orden pendiente y queda en el historial', async () => {
+    await entrarComo('supervisor');
+    await userEvent.click(await screen.findByRole('link', { name: /#2 · Clínica San Felipe/ }));
+    expect(await screen.findByRole('heading', { name: 'Orden #2' })).toBeInTheDocument();
+    expect(screen.getByText('Sin asignar')).toBeInTheDocument();
+
+    const boton = screen.getByRole('button', { name: 'Quitar técnico' });
+    expect(boton).toBeDisabled(); // no hay nada que cambiar todavía
+    await userEvent.selectOptions(screen.getByLabelText('Técnico'), 'Carlos Mendoza');
+    await userEvent.click(screen.getByRole('button', { name: 'Asignar' }));
+    expect(await screen.findByText('Técnico asignado.')).toBeInTheDocument();
+    const historial = await screen.findByRole('list', { name: 'Historial de la orden' });
+    expect(within(historial).getByText(/Asignada a Carlos Mendoza/)).toBeInTheDocument();
+    expect(within(historial).getByText(/Estado: Pendiente → Asignada/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reasignar' })).toBeDisabled();
+  });
+
+  it('cancela una orden con motivo; después ya no se puede asignar ni cancelar', async () => {
+    await entrarComo('supervisor');
+    await userEvent.click(await screen.findByRole('link', { name: /#1 · Edificio Torre Centro/ }));
+    await screen.findByRole('heading', { name: 'Orden #1' });
+    await userEvent.click(screen.getByRole('button', { name: 'Cancelar orden' }));
+    await userEvent.type(screen.getByLabelText('Motivo (opcional)'), 'Cliente reprogramó');
+    await userEvent.click(screen.getByRole('button', { name: 'Sí, cancelar la orden' }));
+    expect(await screen.findByText('Orden cancelada.')).toBeInTheDocument();
+    const historial = screen.getByRole('list', { name: 'Historial de la orden' });
+    expect(
+      within(historial).getByText(/Asignada → Cancelada \(Cliente reprogramó\)/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancelar orden' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Técnico')).not.toBeInTheDocument();
+  });
+
+  it('las observaciones del supervisor se guardan y se ven en el detalle', async () => {
+    await entrarComo('supervisor');
+    await userEvent.click(await screen.findByRole('button', { name: 'Nueva orden' }));
+    await userEvent.selectOptions(await screen.findByLabelText('Cliente'), 'Colegio Los Pinos');
+    await userEvent.selectOptions(screen.getByLabelText('Sitio'), 'Local principal');
+    await userEvent.type(
+      screen.getByLabelText('Observaciones para el técnico (opcional)'),
+      'Llevar escalera',
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Crear orden' }));
+    await userEvent.click(await screen.findByRole('link', { name: /#3 · Colegio Los Pinos/ }));
+    expect(await screen.findByText('Llevar escalera')).toBeInTheDocument();
   });
 });

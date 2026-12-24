@@ -238,4 +238,33 @@ class ServicioAuthTest {
         assertEquals(1, api.cierres)
         assertFalse(almacen.leer() != null)
     }
+
+    // --- token vigente para pedir datos
+    @Test fun `tokenValido entrega el guardado si todavia no caduca`() = runTest {
+        almacen.actual = guardada(caducaEn = 10_000L)
+        assertEquals("acceso-1", servicio.tokenValido())
+        assertEquals(0, api.refrescos)
+    }
+
+    @Test fun `tokenValido renueva y guarda si esta por caducar`() = runTest {
+        almacen.actual = guardada(caducaEn = 1_030L) // faltan 30 s: dentro del margen de un minuto
+        assertEquals("acceso-2", servicio.tokenValido())
+        assertEquals("refresco-2", almacen.actual!!.refreshToken)
+        assertEquals(1, api.refrescos)
+    }
+
+    @Test fun `tokenValido sin sesion guardada pide volver a entrar`() = runTest {
+        try { servicio.tokenValido(); throw AssertionError("debía fallar") } catch (e: ErrorApi) {
+            assertEquals(TipoErrorApi.SESION_CADUCADA, e.tipo)
+        }
+    }
+
+    @Test fun `tokenValido propaga la falta de red sin borrar la sesion`() = runTest {
+        almacen.actual = guardada(caducaEn = 1_030L)
+        api.errorRefresco = ErrorApi(TipoErrorApi.RED)
+        try { servicio.tokenValido(); throw AssertionError("debía fallar") } catch (e: ErrorApi) {
+            assertEquals(TipoErrorApi.RED, e.tipo)
+        }
+        assertNotNull(almacen.actual)
+    }
 }

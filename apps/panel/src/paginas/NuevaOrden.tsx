@@ -39,6 +39,7 @@ export function NuevaOrden({ repo }: { repo: RepositorioDatos }) {
   const [prioridad, setPrioridad] = useState<Prioridad>('normal');
   const [programadaPara, setProgramada] = useState(porDefecto);
   const [descripcion, setDescripcion] = useState('');
+  const [observaciones, setObservaciones] = useState('');
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [general, setGeneral] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -59,6 +60,7 @@ export function NuevaOrden({ repo }: { repo: RepositorioDatos }) {
       tecnicoId,
       prioridad,
       descripcion,
+      observaciones,
       programadaPara,
     };
     const mal = validarOrden(datos);
@@ -167,6 +169,12 @@ export function NuevaOrden({ repo }: { repo: RepositorioDatos }) {
                 etiqueta="Descripción del trabajo (opcional)"
                 value={descripcion}
                 onChange={(e) => setDescripcion(e.target.value)}
+              />
+              <AreaTexto
+                etiqueta="Observaciones para el técnico (opcional)"
+                value={observaciones}
+                onChange={(e) => setObservaciones(e.target.value)}
+                placeholder="Acceso, herramientas que debe llevar, con quién hablar…"
               />
               <div className="rt-form__acciones">
                 <Button type="submit" cargando={enviando}>

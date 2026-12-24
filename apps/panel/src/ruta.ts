@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 export interface Ruta {
-  pagina: 'ordenes' | 'ordenes-nueva' | 'clientes' | 'cliente' | 'servicios' | 'usuarios';
+  pagina: 'ordenes' | 'ordenes-nueva' | 'orden' | 'clientes' | 'cliente' | 'servicios' | 'usuarios';
   id?: string;
 }
 
@@ -10,6 +10,7 @@ export function leerRuta(hash: string): Ruta {
   const partes = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const [a, b] = partes;
   if (a === 'ordenes' && b === 'nueva') return { pagina: 'ordenes-nueva' };
+  if (a === 'ordenes' && b) return { pagina: 'orden', id: decodeURIComponent(b) };
   if (a === 'clientes' && b) return { pagina: 'cliente', id: decodeURIComponent(b) };
   if (a === 'clientes') return { pagina: 'clientes' };
   if (a === 'servicios') return { pagina: 'servicios' };

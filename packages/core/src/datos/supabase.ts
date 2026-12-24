@@ -2,14 +2,19 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { ROLES, type Rol } from '../tipos';
 import {
   ErrorDatos,
+  TAMANO_PAGINA,
   type Cliente,
   type DatosCliente,
   type DatosOrden,
   type DatosSitio,
   type DatosTipoServicio,
   type DatosUsuario,
+  type DetalleOrden,
   type EstadoOrden,
+  type EventoOrden,
+  type FiltrosOrdenes,
   type Orden,
+  type PaginaOrdenes,
   type Prioridad,
   type RepositorioDatos,
   type Sitio,
@@ -34,6 +39,8 @@ interface ErrorPostgrest {
 /** Convierte un error de Supabase/PostgREST en un mensaje entendible para la persona. */
 export function traducirError(e: ErrorPostgrest | null | undefined): ErrorDatos {
   const msg = e?.message ?? '';
+  // Reglas de negocio de nuestras funciones (mensajes escritos para la persona).
+  if (e?.code === 'RT001') return new ErrorDatos('validacion', msg);
   if (
     e?.code === '42501' ||
     /row-level security|permission denied|solo un (supervisor|administrador)/i.test(msg)
@@ -121,8 +128,63 @@ export const aOrden = (f: Fila): Orden => ({
   prioridad: f.prioridad as Prioridad,
   estado: f.estado as EstadoOrden,
   descripcion: s(f.descripcion),
+  observaciones: s(f.observaciones),
   programadaPara: String(f.programada_para),
 });
+
+/** Fila que devuelve la función `buscar_ordenes` (ya trae los nombres). */
+export const aOrdenBusqueda = (f: Fila): Orden => ({
+  id: String(f.id),
+  numero: Number(f.numero),
+  clienteId: String(f.cliente_id),
+  clienteNombre: String(f.cliente_nombre),
+  sitioId: String(f.sitio_id),
+  sitioNombre: String(f.sitio_nombre),
+  tipoServicioId: s(f.tipo_servicio_id),
+  tipoServicioNombre: s(f.tipo_servicio_nombre),
+  tecnicoId: s(f.tecnico_id),
+  tecnicoNombre: s(f.tecnico_nombre),
+  prioridad: f.prioridad as Prioridad,
+  estado: f.estado as EstadoOrden,
+  descripcion: s(f.descripcion),
+  observaciones: s(f.observaciones),
+  programadaPara: String(f.programada_para),
+});
+
+export const aEvento = (f: Fila): EventoOrden => {
+  const d = (f.detalle && typeof f.detalle === 'object' ? f.detalle : {}) as Fila;
+  return {
+    id: String(f.id),
+    tipo: String(f.tipo),
+    estadoAnterior: s(f.estado_anterior) as EstadoOrden | null,
+    estadoNuevo: s(f.estado_nuevo) as EstadoOrden | null,
+    usuarioNombre: nombreDe(f.usuario),
+    creadoEn: String(f.creado_en),
+    origen: s(d.origen) ?? 'desconocido',
+    motivo: s(d.motivo),
+    tecnicoAnterior: s(d.tecnico_anterior_nombre),
+    tecnicoNuevo: s(d.tecnico_nuevo_nombre),
+  };
+};
+
+/** Límites de un rango de días locales (ambos incluidos) para filtrar por fecha programada. */
+export function limitesDelDia(
+  desde?: string,
+  hasta?: string,
+): { desde: string | null; hasta: string | null } {
+  const inicio = (d: string) => new Date(`${d}T00:00:00`);
+  const siguiente = (d: string) => {
+    const f = inicio(d);
+    f.setDate(f.getDate() + 1);
+    return f;
+  };
+  const a = desde ? inicio(desde) : null;
+  const b = hasta ? siguiente(hasta) : null;
+  return {
+    desde: a && !Number.isNaN(a.getTime()) ? a.toISOString() : null,
+    hasta: b && !Number.isNaN(b.getTime()) ? b.toISOString() : null,
+  };
+}
 
 export const aUsuario = (f: Fila): Usuario => ({
   id: String(f.id),
@@ -161,8 +223,8 @@ async function errorDeFuncion(e: unknown): Promise<ErrorDatos> {
 }
 
 const COLUMNAS_ORDEN =
-  'id, numero, cliente_id, sitio_id, tipo_servicio_id, tecnico_id, prioridad, estado, descripcion, programada_para, ' +
-  'clientes(nombre), sitios(nombre), tipos_servicio(nombre), tecnico:perfiles!tecnico_id(nombre_completo)';
+  'id, numero, cliente_id, sitio_id, tipo_servicio_id, tecnico_id, prioridad, estado, descripcion, observaciones, programada_para, ' +
+  'clientes(nombre), sitios(nombre, direccion), tipos_servicio(nombre), tecnico:perfiles!tecnico_id(nombre_completo)';
 
 /** Repositorio real: Supabase. La seguridad la imponen las políticas RLS, no este código. */
 export function crearRepositorioSupabase(
@@ -286,8 +348,62 @@ export function crearRepositorioSupabase(
       return creado;
     },
 
-    async listarOrdenes() {
-      return (await leer('ordenes', COLUMNAS_ORDEN, { col: 'numero', asc: false })).map(aOrden);
+    async buscarOrdenes(f: FiltrosOrdenes): Promise<PaginaOrdenes> {
+      const tamano = Math.min(Math.max(f.tamano ?? TAMANO_PAGINA, 1), 100);
+      const pagina = Math.max(f.pagina, 1);
+      const { desde, hasta } = limitesDelDia(f.desde, f.hasta);
+      const { data, error } = await cliente.rpc('buscar_ordenes', {
+        p_estado: f.estado || null,
+        p_tecnico_id: f.tecnicoId || null,
+        p_prioridad: f.prioridad || null,
+        p_cliente_id: f.clienteId || null,
+        p_desde: desde,
+        p_hasta: hasta,
+        p_texto: f.texto?.trim() || null,
+        p_limite: tamano,
+        p_desplazamiento: (pagina - 1) * tamano,
+      });
+      if (error) throw traducirError(error);
+      const filas = (data ?? []) as Fila[];
+      return {
+        ordenes: filas.map(aOrdenBusqueda),
+        total: filas.length > 0 ? Number(filas[0]!.total) : 0,
+      };
+    },
+    async obtenerOrden(id): Promise<DetalleOrden> {
+      const { data, error } = await cliente
+        .from('ordenes')
+        .select(
+          COLUMNAS_ORDEN +
+            ', eventos_orden(id, tipo, estado_anterior, estado_nuevo, detalle, creado_en, usuario:perfiles!usuario_id(nombre_completo))',
+        )
+        .eq('id', id)
+        .order('creado_en', { referencedTable: 'eventos_orden', ascending: true })
+        .maybeSingle();
+      if (error) throw traducirError(error);
+      if (!data) throw new ErrorDatos('desconocido', 'No encontramos esa orden.');
+      const fila = data as unknown as Fila;
+      const sitio = (fila.sitios ?? {}) as Fila;
+      const eventos = Array.isArray(fila.eventos_orden) ? (fila.eventos_orden as Fila[]) : [];
+      return {
+        ...aOrden(fila),
+        sitioDireccion: s(sitio.direccion) ?? '',
+        eventos: eventos.map(aEvento),
+      };
+    },
+    async asignarOrden(id, tecnicoId) {
+      const { error } = await cliente.rpc('asignar_orden', {
+        p_orden_id: id,
+        p_tecnico_id: tecnicoId,
+      });
+      if (error) throw traducirError(error);
+    },
+    async cancelarOrden(id, motivo) {
+      const { error } = await cliente.rpc('cancelar_orden', {
+        p_orden_id: id,
+        p_motivo: motivo.trim(),
+      });
+      if (error) throw traducirError(error);
     },
     async crearOrden(d: DatosOrden) {
       exigir(validarOrden(d));
@@ -298,6 +414,7 @@ export function crearRepositorioSupabase(
         p_tecnico_id: d.tecnicoId || null,
         p_prioridad: d.prioridad,
         p_descripcion: d.descripcion ?? '',
+        p_observaciones: d.observaciones ?? '',
         p_programada_para: new Date(d.programadaPara).toISOString(),
       });
       if (error) throw traducirError(error);

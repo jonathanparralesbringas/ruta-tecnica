@@ -29,6 +29,7 @@ class ContrasteTest {
             "blanco sobre primario hover" to (Paleta.SOBRE_PRIMARIO to Paleta.PRIMARIO_HOVER),
             "primario tinta sobre primario suave" to (Paleta.PRIMARIO_TINTA to Paleta.PRIMARIO_SUAVE),
             "primario tinta sobre fondo (botón suave)" to (Paleta.PRIMARIO_TINTA to Paleta.SUPERFICIE),
+            "tinta suave sobre superficie suave (etiqueta neutra)" to (Paleta.TINTA_SUAVE to Paleta.SUPERFICIE_SUAVE),
             "exito tinta sobre exito suave" to (Paleta.EXITO_TINTA to Paleta.EXITO_SUAVE),
             "peligro tinta sobre peligro suave" to (Paleta.PELIGRO_TINTA to Paleta.PELIGRO_SUAVE),
             "peligro tinta sobre fondo (mensaje de error)" to (Paleta.PELIGRO_TINTA to Paleta.FONDO),

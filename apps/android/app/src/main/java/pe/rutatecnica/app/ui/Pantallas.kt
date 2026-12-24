@@ -29,7 +29,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import pe.rutatecnica.app.auth.Campo as CampoForm
-import pe.rutatecnica.app.datos.Sesion
 
 @Composable
 private fun Fondo(contenido: @Composable () -> Unit) {
@@ -161,32 +160,6 @@ fun PantallaRecuperar(estado: EstadoRecuperar, alPedir: (String) -> Unit, alVolv
             }
             Spacer(Modifier.height(Espacio.e2))
             BotonSuave(texto = "Volver a iniciar sesión", onClick = alVolver)
-        }
-    }
-}
-
-@Composable
-fun PantallaInicio(sesion: Sesion, alSalir: () -> Unit) {
-    val nombre = sesion.perfil.nombreCompleto.trim().substringBefore(' ')
-    Fondo {
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = Espacio.e5, vertical = Espacio.e6),
-            verticalArrangement = Arrangement.spacedBy(Espacio.e4),
-        ) {
-            Logo()
-            Spacer(Modifier.height(Espacio.e2))
-            Tarjeta {
-                Text("Hola, $nombre", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
-                Spacer(Modifier.height(Espacio.e2))
-                Etiqueta(sesion.perfil.rol.nombre)
-                Spacer(Modifier.height(Espacio.e3))
-                Text(
-                    "Tu agenda del día llega en el Sprint 4.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            BotonSecundario("Cerrar sesión", onClick = alSalir)
         }
     }
 }

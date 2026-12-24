@@ -5,6 +5,7 @@ import { useRuta, type Ruta } from './ruta';
 import { Clientes } from './paginas/Clientes';
 import { ClienteDetalle } from './paginas/ClienteDetalle';
 import { NuevaOrden } from './paginas/NuevaOrden';
+import { OrdenDetalle } from './paginas/OrdenDetalle';
 import { Ordenes } from './paginas/Ordenes';
 import { Servicios } from './paginas/Servicios';
 import { Usuarios } from './paginas/Usuarios';
@@ -19,7 +20,7 @@ const ENLACES: Enlace[] = [
   {
     href: '#/ordenes',
     texto: 'Órdenes',
-    activa: (r) => r.pagina === 'ordenes' || r.pagina === 'ordenes-nueva',
+    activa: (r) => r.pagina === 'ordenes' || r.pagina === 'ordenes-nueva' || r.pagina === 'orden',
   },
   {
     href: '#/clientes',
@@ -53,6 +54,8 @@ export function Panel({
     switch (ruta.pagina) {
       case 'ordenes-nueva':
         return <NuevaOrden repo={repo} />;
+      case 'orden':
+        return <OrdenDetalle repo={repo} id={ruta.id ?? ''} />;
       case 'clientes':
         return <Clientes repo={repo} />;
       case 'cliente':

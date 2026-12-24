@@ -91,6 +91,8 @@ export interface Orden {
   prioridad: Prioridad;
   estado: EstadoOrden;
   descripcion: string | null;
+  /** Indicaciones del supervisor para el técnico. */
+  observaciones: string | null;
   /** Fecha y hora en formato ISO 8601. */
   programadaPara: string;
 }
@@ -101,8 +103,51 @@ export interface DatosOrden {
   tecnicoId?: string | undefined;
   prioridad: Prioridad;
   descripcion?: string | undefined;
+  observaciones?: string | undefined;
   /** Valor de un `<input type="datetime-local">` (hora local) o ISO. */
   programadaPara: string;
+}
+
+export interface FiltrosOrdenes {
+  estado?: EstadoOrden | '' | undefined;
+  tecnicoId?: string | undefined;
+  prioridad?: Prioridad | '' | undefined;
+  clienteId?: string | undefined;
+  /** Fechas `YYYY-MM-DD` (día completo, hora local), ambas incluidas. */
+  desde?: string | undefined;
+  hasta?: string | undefined;
+  /** Número de orden o texto (descripción, cliente, sitio, dirección). */
+  texto?: string | undefined;
+  /** Empieza en 1. */
+  pagina: number;
+  tamano?: number | undefined;
+}
+export const TAMANO_PAGINA = 25;
+
+export interface PaginaOrdenes {
+  ordenes: Orden[];
+  /** Cuántas órdenes cumplen el filtro en total (no solo esta página). */
+  total: number;
+}
+
+/** Un registro de la bitácora de la orden. */
+export interface EventoOrden {
+  id: string;
+  tipo: 'orden_creada' | 'estado_cambiado' | 'tecnico_cambiado' | string;
+  estadoAnterior: EstadoOrden | null;
+  estadoNuevo: EstadoOrden | null;
+  usuarioNombre: string | null;
+  creadoEn: string;
+  /** `panel`, `app` o `desconocido`. */
+  origen: string;
+  motivo: string | null;
+  tecnicoAnterior: string | null;
+  tecnicoNuevo: string | null;
+}
+
+export interface DetalleOrden extends Orden {
+  sitioDireccion: string;
+  eventos: EventoOrden[];
 }
 
 export interface Usuario {
@@ -149,8 +194,12 @@ export interface RepositorioDatos {
   listarTiposServicio(): Promise<TipoServicio[]>;
   crearTipoServicio(datos: DatosTipoServicio): Promise<TipoServicio>;
 
-  listarOrdenes(): Promise<Orden[]>;
+  buscarOrdenes(filtros: FiltrosOrdenes): Promise<PaginaOrdenes>;
+  obtenerOrden(id: string): Promise<DetalleOrden>;
   crearOrden(datos: DatosOrden): Promise<Orden>;
+  /** `null` deja la orden sin técnico (vuelve a «pendiente»). */
+  asignarOrden(id: string, tecnicoId: string | null): Promise<void>;
+  cancelarOrden(id: string, motivo: string): Promise<void>;
 
   listarUsuarios(): Promise<Usuario[]>;
   crearUsuario(datos: DatosUsuario): Promise<UsuarioCreado>;
