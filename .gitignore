@@ -18,3 +18,4 @@ apk/
 
 keystore.properties
 apps/android/build/
+apps/android/keystore/
