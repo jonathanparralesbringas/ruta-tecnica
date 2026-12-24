@@ -32,6 +32,8 @@ class ServicioOrdenes(
     private val api: ApiOrdenes,
     /** Copia local para cuando no hay internet; sin ella la agenda solo funciona en línea. */
     private val local: AlmacenLocal? = null,
+    /** Con la cola, a lo leído se le suman los cambios del técnico que aún no se enviaron. */
+    private val cola: ServicioCola? = null,
     private val zona: () -> ZoneId = { ZoneId.systemDefault() },
 ) {
     suspend fun agenda(dia: LocalDate): ResultadoAgenda {
@@ -42,7 +44,7 @@ class ServicioOrdenes(
             val ordenes = api.agenda(token(), desde, hasta)
             // Lo que se acaba de leer con internet deja la copia local al día (por ejemplo, el estado nuevo de una orden).
             runCatching { local?.actualizarOrdenes(ordenes) }
-            ResultadoAgenda.Exito(ordenes.sortedWith(compareBy({ it.programadaPara }, { it.numero })))
+            ResultadoAgenda.Exito(conPendientes(ordenes).sortedWith(compareBy({ it.programadaPara }, { it.numero })))
         } catch (e: ErrorApi) {
             when (e.tipo) {
                 TipoErrorApi.RED -> sinConexion(dia, z)
@@ -60,6 +62,8 @@ class ServicioOrdenes(
         val hasta = dia.plusDays(1).atStartOfDay(z).toInstant()
         if (desde < ventana.desde || hasta > ventana.hasta) return ResultadoAgenda.Fallo(MensajesOrdenes.FUERA_DE_COPIA)
         val ordenes = runCatching { copia.ordenes(desde, hasta) }.getOrNull() ?: return ResultadoAgenda.Fallo(MensajesOrdenes.RED)
-        return ResultadoAgenda.Exito(ordenes.sortedWith(compareBy({ it.programadaPara }, { it.numero })), datosDe = ventana.sincronizadoEn)
+        return ResultadoAgenda.Exito(conPendientes(ordenes).sortedWith(compareBy({ it.programadaPara }, { it.numero })), datosDe = ventana.sincronizadoEn)
     }
+
+    private suspend fun conPendientes(ordenes: List<OrdenAgenda>) = cola?.superponerOrdenes(ordenes) ?: ordenes
 }

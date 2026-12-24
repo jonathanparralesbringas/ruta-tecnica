@@ -93,6 +93,7 @@ fun PantallaAgenda(
     alHoy: () -> Unit,
     alReintentar: () -> Unit,
     alSalir: () -> Unit,
+    indicador: @Composable () -> Unit = {},
 ) {
     val nombre = sesion.perfil.nombreCompleto.trim().substringBefore(' ')
     Fondo {
@@ -108,6 +109,8 @@ fun PantallaAgenda(
                 }
                 Spacer(Modifier.height(Espacio.e3))
                 Text("Hola, $nombre", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
+                Spacer(Modifier.height(Espacio.e2))
+                indicador()
             }
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -202,6 +205,7 @@ fun PantallaDetalleOrden(
     alLlamar: (String?) -> Unit,
     alIr: (Sitio) -> Unit,
     alSalir: () -> Unit,
+    indicador: @Composable () -> Unit = {},
 ) {
     BackHandler(onBack = alVolver)
     val detalle by modelo.estado.collectAsStateWithLifecycle()
@@ -212,6 +216,7 @@ fun PantallaDetalleOrden(
             verticalArrangement = Arrangement.spacedBy(Espacio.e3),
         ) {
             BotonSuave("‹ Volver a la agenda", onClick = alVolver)
+            indicador()
             Text("Orden #${orden.numero}", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
             Row(horizontalArrangement = Arrangement.spacedBy(Espacio.e2)) {
                 Etiqueta(orden.estado.nombre, tonoEstado(orden.estado))

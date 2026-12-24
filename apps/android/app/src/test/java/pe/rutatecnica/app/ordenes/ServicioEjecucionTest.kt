@@ -33,22 +33,24 @@ internal class EjecucionFalsa : ApiEjecucion {
         registrar(accessToken, "estado:$ordenId:${nuevo.clave}")
     }
     override suspend fun firma(accessToken: String, ordenId: String): Firma? { registrar(accessToken, "firma"); return firma }
-    override suspend fun subirFirma(accessToken: String, empresaId: String, ordenId: String, userId: String, firmante: String, png: ByteArray): Firma {
+    override suspend fun subirFirma(accessToken: String, empresaId: String, ordenId: String, userId: String, firmante: String, png: ByteArray, evidenciaId: String?): Firma {
         registrar(accessToken, "subirfirma:$firmante:${png.size}")
         return Firma("fi1", firmante, "$empresaId/$ordenId/firma.png", Instant.EPOCH)
     }
+    var estadoServidor: EstadoOrden? = null
+    override suspend fun estado(accessToken: String, ordenId: String): EstadoOrden? { registrar(accessToken, "estadoserv"); return estadoServidor }
     override suspend fun guardarMotivoSinFirma(accessToken: String, ordenId: String, motivo: String?) = registrar(accessToken, "motivofirma:$motivo")
     override suspend fun pasos(accessToken: String, ordenId: String): List<PasoOrden> { registrar(accessToken, "pasos"); return pasos }
     override suspend fun marcarPaso(accessToken: String, pasoId: String, resultado: ResultadoPaso, observacion: String?) = registrar(accessToken, "paso:$pasoId:${resultado.clave}:$observacion")
     override suspend fun guardarNotas(accessToken: String, ordenId: String, notas: String?) = registrar(accessToken, "notas:$notas")
     override suspend fun materiales(accessToken: String, ordenId: String): List<Material> { registrar(accessToken, "materiales"); return materiales }
-    override suspend fun agregarMaterial(accessToken: String, ordenId: String, nombre: String, cantidad: Double, unidad: String?): Material {
+    override suspend fun agregarMaterial(accessToken: String, ordenId: String, nombre: String, cantidad: Double, unidad: String?, id: String?): Material {
         registrar(accessToken, "material:$nombre:$cantidad:$unidad")
         return Material("m1", nombre, cantidad, unidad)
     }
     override suspend fun quitarMaterial(accessToken: String, materialId: String) = registrar(accessToken, "quitar:$materialId")
     override suspend fun fotos(accessToken: String, ordenId: String): List<Foto> { registrar(accessToken, "fotos"); return fotos }
-    override suspend fun subirFoto(accessToken: String, empresaId: String, ordenId: String, userId: String, etiqueta: EtiquetaFoto, jpeg: ByteArray): Foto {
+    override suspend fun subirFoto(accessToken: String, empresaId: String, ordenId: String, userId: String, etiqueta: EtiquetaFoto, jpeg: ByteArray, evidenciaId: String?): Foto {
         registrar(accessToken, "foto:${etiqueta.clave}:${jpeg.size}")
         return Foto("f1", etiqueta, "$empresaId/$ordenId/x.jpg", Instant.EPOCH)
     }
@@ -118,14 +120,14 @@ class ServicioEjecucionTest {
     }
 
     @Test fun `con observacion exige texto y lo guarda limpio`() = runTest {
-        assertEquals(MensajesEjecucion.OBSERVACION, (servicio.marcarPaso(pendiente, ResultadoPaso.CON_OBSERVACION, "  ") as Resultado.Error).mensaje)
-        val r = servicio.marcarPaso(pendiente, ResultadoPaso.CON_OBSERVACION, "  presión baja ") as Resultado.Ok
+        assertEquals(MensajesEjecucion.OBSERVACION, (servicio.marcarPaso("o1", pendiente, ResultadoPaso.CON_OBSERVACION, "  ") as Resultado.Error).mensaje)
+        val r = servicio.marcarPaso("o1", pendiente, ResultadoPaso.CON_OBSERVACION, "  presión baja ") as Resultado.Ok
         assertEquals("presión baja", r.valor.observacion)
         assertEquals(listOf("paso:p1:con_observacion:presión baja"), api.llamadas)
     }
 
     @Test fun `cambiar de observacion a hecho borra la observacion`() = runTest {
-        val r = servicio.marcarPaso(pendiente.copy(resultado = ResultadoPaso.CON_OBSERVACION, observacion = "x"), ResultadoPaso.HECHO, "x") as Resultado.Ok
+        val r = servicio.marcarPaso("o1", pendiente.copy(resultado = ResultadoPaso.CON_OBSERVACION, observacion = "x"), ResultadoPaso.HECHO, "x") as Resultado.Ok
         assertEquals(null, r.valor.observacion)
         assertEquals(listOf("paso:p1:hecho:null"), api.llamadas)
     }
@@ -142,7 +144,8 @@ class ServicioEjecucionTest {
         assertEquals(MensajesEjecucion.CANTIDAD, (servicio.agregarMaterial("o1", "Tubo", "0", "") as Resultado.Error).mensaje)
         assertTrue(api.llamadas.isEmpty())
         val m = (servicio.agregarMaterial("o1", " Tubo ", "2,5", " m ") as Resultado.Ok).valor
-        assertEquals(Material("m1", "Tubo", 2.5, "m"), m)
+        assertEquals(Material(m.id, "Tubo", 2.5, "m"), m)
+        assertTrue(m.id.isNotBlank())
     }
 
     @Test fun `la foto numero 11 se rechaza sin subir nada`() = runTest {
@@ -154,7 +157,7 @@ class ServicioEjecucionTest {
 
     @Test fun `una regla del servidor se muestra tal cual`() = runTest {
         api.error = ErrorApi(TipoErrorApi.REGLA, "Los pasos se marcan mientras la orden está en ejecución")
-        assertEquals("Los pasos se marcan mientras la orden está en ejecución", (servicio.marcarPaso(pendiente, ResultadoPaso.HECHO, null) as Resultado.Error).mensaje)
+        assertEquals("Los pasos se marcan mientras la orden está en ejecución", (servicio.marcarPaso("o1", pendiente, ResultadoPaso.HECHO, null) as Resultado.Error).mensaje)
     }
 
     @Test fun `la falta de red y la sesion caducada tienen su propio mensaje`() = runTest {

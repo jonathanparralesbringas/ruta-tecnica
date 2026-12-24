@@ -1,4 +1,4 @@
-# Arquitectura (Sprint 6)
+# Arquitectura (Sprint 7)
 
 ```
 apps/android (Kotlin + Compose) ──── REST (Auth + PostgREST) ───┐
@@ -54,8 +54,15 @@ apps/panel (React) ─► @ruta/core ─► supabase-js ────────
 39. **Las evidencias se ven con direcciones temporales.** El panel pide `createSignedUrls` (1 hora) por cada archivo del bucket privado, una para ver y otra con `download`; la seguridad la sigue imponiendo la política de Storage, no el panel.
 40. **Base local: SQLite directo, no Room.** Con AGP 9 (Kotlin integrado) Room/KSP arriesga el build, y lo que se guarda es poco y se consulta por un solo campo (la fecha). `AlmacenLocal` es una interfaz; `AlmacenSqlite` guarda cada orden y detalle como JSON junto a su fecha, y las pruebas usan una versión en memoria.
 41. **Qué se guarda sin internet.** Hoy y los dos días siguientes: órdenes, checklist y materiales. Se renueva en segundo plano cada vez que la agenda se lee con internet (máx. una vez por minuto) y todo o nada: si algo falla a medias, la copia anterior no se toca. Sin internet, la agenda dice «Sin conexión · guardado a las HH:MM», y un día fuera de la copia avisa en vez de mostrarse vacío.
-42. **La copia es del técnico que inició sesión.** Al cerrar sesión (o vencerse) se borra toda; así en un teléfono compartido no se ve la agenda ajena. Guardar cambios (pasos, notas, fotos) todavía exige internet: la cola de sincronización es el Sprint 7.
+42. **La copia es del técnico que inició sesión.** Al cerrar sesión (o vencerse) se borra toda; así en un teléfono compartido no se ve la agenda ajena. Los cambios pendientes de enviar son aparte y no se borran con la copia (decisión 47).
+43. **Cola local de operaciones.** Todo cambio del técnico es una `Operacion` (cambiar estado, marcar paso, notas, motivo sin firma, agregar/quitar material, subir foto, subir firma) guardada en la tabla `cola` de SQLite con su usuario, en orden de llegada. Sobrevive a cerrar la app y a reiniciar el teléfono. La base subió a la versión 2 y solo recrea la copia de lectura, nunca la cola.
+44. **Escritura híbrida.** Con internet se envía directo (el técnico ve el error real); si no hay red, o si esa orden ya tiene cambios esperando (para no saltarse el orden), la operación entra a la cola y la pantalla lo muestra como hecho con el aviso «se enviará solo». Un rechazo de regla del servidor (`RT001`) no se encola: se muestra. Fotos y firmas siempre pasan por la cola: el archivo se guarda en `filesDir/pendientes` y se sube en segundo plano.
+45. **Sin duplicados al reenviar.** Materiales y evidencias llevan un UUID elegido por la app; reenviar da 409 y se toma como ya enviado (también el archivo en Storage, con ruta `…/<id>.jpg`). Cambiar de estado se verifica: si el servidor ya está en el estado destino, la operación cuenta como enviada. Notas y motivo son «último valor gana», así que repetirlas es inofensivo.
+46. **Reintentos con espera creciente.** Sin red la pasada se corta sin gastar intentos. Otros errores esperan 30 s, 60 s, 120 s… (tope 15 min) y tras 6 intentos la operación queda «fallida». Una regla rechazada queda fallida de inmediato y frena solo los cambios posteriores de esa orden; el técnico decide «Reintentar» o «Descartar» desde el panel del indicador. Sesión caducada: se detiene y todo queda en la cola.
+47. **WorkManager y red.** `SincronizarWorker` (trabajo único `sincronizar`, con restricción de red conectada y espera exponencial) envía la cola y luego renueva la copia; además corre cada ~15 min. `MonitorRed` actualiza el indicador y lanza el envío al volver la señal. Cerrar sesión con cambios pendientes pide confirmación, porque la cola se vacía solo en ese caso.
+48. **Lo pendiente se ve encima de lo leído.** La agenda y el detalle aplican las operaciones en cola sobre lo que llega del servidor o de la copia (`Superposicion`, idempotente), así el técnico nunca ve su trabajo «desaparecer» mientras no hay señal. Las fotos pendientes cuentan para el máximo de 10 y se muestran con «por subir».
+49. **Pendiente: hora real de los eventos.** El servidor registra la hora de llegada del cambio, no la del momento en que se hizo sin señal; la cola ya guarda `ocurrioEn` para corregirlo en el siguiente sprint junto con los avisos de conflicto.
 
 ## Pendiente por diseñar
 
-- Cola de sincronización y subida de fotos en segundo plano (Sprint 7).
+- Avisos de conflicto y hora real de los cambios hechos sin conexión (Sprint 8).

@@ -66,6 +66,9 @@ class ApiEjecucionHttp(
     )
 
     @Serializable
+    private data class FilaEstado(val estado: String)
+
+    @Serializable
     private data class FilaFirma(
         val id: String,
         val firmante: String? = null,
@@ -106,14 +109,20 @@ class ApiEjecucionHttp(
         leer<FilaMaterial>(accessToken, "orden_materiales", "select" to "id,nombre,cantidad,unidad", "orden_id" to "eq.$ordenId", "order" to "creado_en.asc")
             .map { Material(it.id, it.nombre, it.cantidad, it.unidad) }
 
-    override suspend fun agregarMaterial(accessToken: String, ordenId: String, nombre: String, cantidad: Double, unidad: String?): Material {
+    override suspend fun agregarMaterial(accessToken: String, ordenId: String, nombre: String, cantidad: Double, unidad: String?, id: String?): Material {
         val cuerpo = buildJsonObject {
+            if (id != null) put("id", id)
             put("orden_id", ordenId)
             put("nombre", nombre)
             put("cantidad", cantidad)
             if (unidad == null) put("unidad", JsonNull) else put("unidad", unidad)
         }
-        val filas = insertar<FilaMaterial>(accessToken, "orden_materiales", cuerpo.toString().toRequestBody(tipoJson), "id,nombre,cantidad,unidad")
+        // 409 = ese id ya existe: un envío anterior sí llegó; no se vuelve a crear.
+        val filas = try {
+            insertar<FilaMaterial>(accessToken, "orden_materiales", cuerpo.toString().toRequestBody(tipoJson), "id,nombre,cantidad,unidad")
+        } catch (e: ErrorApi) {
+            if (id != null && e.codigoHttp == 409) return Material(id, nombre, cantidad, unidad) else throw e
+        }
         val f = filas.firstOrNull() ?: throw ErrorApi(TipoErrorApi.OTRO, "Respuesta vacía")
         return Material(f.id, f.nombre, f.cantidad, f.unidad)
     }
@@ -134,16 +143,19 @@ class ApiEjecucionHttp(
         userId: String,
         etiqueta: EtiquetaFoto,
         jpeg: ByteArray,
+        evidenciaId: String?,
     ): Foto {
-        val ruta = "$empresaId/$ordenId/${nuevoId()}.jpg"
+        val nombre = evidenciaId ?: nuevoId()
+        val ruta = "$empresaId/$ordenId/$nombre.jpg"
         // Primero el archivo y luego el registro: si falla el segundo queda un archivo suelto (inofensivo),
         // en vez de un registro que apunta a una foto que no existe.
         val subida = Request.Builder().url("$base/storage/v1/object/evidencias/$ruta")
             .headers(cabeceras(accessToken))
             .post(jpeg.toRequestBody("image/jpeg".toMediaType()))
             .build()
-        ejecutar(subida) { }
+        subirArchivo(subida)
         val cuerpo = buildJsonObject {
+            if (evidenciaId != null) put("id", evidenciaId)
             put("empresa_id", empresaId)
             put("orden_id", ordenId)
             put("tipo", "foto")
@@ -151,8 +163,11 @@ class ApiEjecucionHttp(
             put("ruta_archivo", ruta)
             put("creada_por", userId)
         }
-        val f = insertar<FilaFoto>(accessToken, "evidencias", cuerpo.toString().toRequestBody(tipoJson), "id,etiqueta,ruta_archivo,tomada_en").firstOrNull()
-            ?: throw ErrorApi(TipoErrorApi.OTRO, "Respuesta vacía")
+        val f = try {
+            insertar<FilaFoto>(accessToken, "evidencias", cuerpo.toString().toRequestBody(tipoJson), "id,etiqueta,ruta_archivo,tomada_en").firstOrNull()
+        } catch (e: ErrorApi) {
+            if (evidenciaId != null && e.codigoHttp == 409) return Foto(evidenciaId, etiqueta, ruta, Instant.now()) else throw e
+        } ?: throw ErrorApi(TipoErrorApi.OTRO, "Respuesta vacía")
         return aFoto(f) ?: throw ErrorApi(TipoErrorApi.OTRO, "Respuesta inesperada")
     }
 
@@ -166,14 +181,15 @@ class ApiEjecucionHttp(
         leer<FilaFirma>(accessToken, "evidencias", "select" to "id,firmante,ruta_archivo,tomada_en", "orden_id" to "eq.$ordenId", "tipo" to "eq.firma", "limit" to "1")
             .firstNotNullOfOrNull { aFirma(it) }
 
-    override suspend fun subirFirma(accessToken: String, empresaId: String, ordenId: String, userId: String, firmante: String, png: ByteArray): Firma {
-        val ruta = "$empresaId/$ordenId/firma-${nuevoId()}.png"
+    override suspend fun subirFirma(accessToken: String, empresaId: String, ordenId: String, userId: String, firmante: String, png: ByteArray, evidenciaId: String?): Firma {
+        val ruta = "$empresaId/$ordenId/firma-${evidenciaId ?: nuevoId()}.png"
         val subida = Request.Builder().url("$base/storage/v1/object/evidencias/$ruta")
             .headers(cabeceras(accessToken))
             .post(png.toRequestBody("image/png".toMediaType()))
             .build()
-        ejecutar(subida) { }
+        subirArchivo(subida)
         val cuerpo = buildJsonObject {
+            if (evidenciaId != null) put("id", evidenciaId)
             put("empresa_id", empresaId)
             put("orden_id", ordenId)
             put("tipo", "firma")
@@ -181,9 +197,24 @@ class ApiEjecucionHttp(
             put("creada_por", userId)
             put("firmante", firmante)
         }
-        val f = insertar<FilaFirma>(accessToken, "evidencias", cuerpo.toString().toRequestBody(tipoJson), "id,firmante,ruta_archivo,tomada_en").firstOrNull()
-            ?: throw ErrorApi(TipoErrorApi.OTRO, "Respuesta vacía")
+        val f = try {
+            insertar<FilaFirma>(accessToken, "evidencias", cuerpo.toString().toRequestBody(tipoJson), "id,firmante,ruta_archivo,tomada_en").firstOrNull()
+        } catch (e: ErrorApi) {
+            if (evidenciaId != null && e.codigoHttp == 409) return Firma(evidenciaId, firmante, ruta, Instant.now()) else throw e
+        } ?: throw ErrorApi(TipoErrorApi.OTRO, "Respuesta vacía")
         return aFirma(f) ?: throw ErrorApi(TipoErrorApi.OTRO, "Respuesta inesperada")
+    }
+
+    override suspend fun estado(accessToken: String, ordenId: String): EstadoOrden? =
+        leer<FilaEstado>(accessToken, "ordenes", "select" to "estado", "id" to "eq.$ordenId").firstOrNull()?.let { EstadoOrden.deClave(it.estado) }
+
+    /** Sube un archivo al almacén. Si ya estaba (un envío anterior sí llegó) no es un error. */
+    private suspend fun subirArchivo(pedido: Request) {
+        try {
+            ejecutar(pedido) { }
+        } catch (e: ErrorApi) {
+            if (e.codigoHttp != 409) throw e
+        }
     }
 
     override suspend fun guardarMotivoSinFirma(accessToken: String, ordenId: String, motivo: String?) {
@@ -256,6 +287,8 @@ class ApiEjecucionHttp(
         val codigo = obj?.get("code")?.jsonPrimitive?.content
         val mensaje = obj?.get("message")?.jsonPrimitive?.content
         // RT001 = regla del negocio que escribimos en la base de datos; su mensaje ya está en español.
-        return if (codigo == "RT001" && !mensaje.isNullOrBlank()) ErrorApi(TipoErrorApi.REGLA, mensaje) else ErrorApi(TipoErrorApi.OTRO, "HTTP ${r.code}")
+        // Storage responde 400 con {"statusCode":"409"} cuando el archivo ya existe: se unifica en 409.
+        val http = if (obj?.get("statusCode")?.jsonPrimitive?.content == "409") 409 else r.code
+        return if (codigo == "RT001" && !mensaje.isNullOrBlank()) ErrorApi(TipoErrorApi.REGLA, mensaje, codigoHttp = http) else ErrorApi(TipoErrorApi.OTRO, "HTTP ${r.code}", codigoHttp = http)
     }
 }

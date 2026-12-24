@@ -22,6 +22,11 @@ import pe.rutatecnica.app.ui.ModeloAuth
 import pe.rutatecnica.app.ui.ModeloDetalle
 import pe.rutatecnica.app.ui.PantallaAgenda
 import pe.rutatecnica.app.ui.PantallaCarga
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import pe.rutatecnica.app.ui.IndicadorSincronizacion
+import pe.rutatecnica.app.ui.PanelSincronizacion
+import androidx.compose.runtime.setValue
 import pe.rutatecnica.app.ui.PantallaDetalleOrden
 import pe.rutatecnica.app.ui.PantallaLogin
 import pe.rutatecnica.app.datos.Sesion
@@ -37,6 +42,7 @@ class MainActivity : ComponentActivity() {
         val ejecucion = (application as RutaTecnicaApp).servicioEjecucion
         val ubicacion = (application as RutaTecnicaApp).proveedorUbicacion
         val sincronizador = (application as RutaTecnicaApp).sincronizador
+        val cola = (application as RutaTecnicaApp).servicioCola
         val acciones = Acciones(this)
         setContent {
             TemaRutaTecnica {
@@ -58,7 +64,7 @@ class MainActivity : ComponentActivity() {
                             PantallaLogin(login, modelo::entrar, modelo::limpiarError, modelo::abrirRecuperar)
                         }
                     // La clave por usuario evita que otro técnico vea la agenda del anterior en el mismo teléfono.
-                    is EstadoApp.ConSesion -> key(e.sesion.userId) { Agenda(ordenes, ejecucion, ubicacion, sincronizador, e.sesion, acciones, modelo::salir) }
+                    is EstadoApp.ConSesion -> key(e.sesion.userId) { Agenda(ordenes, ejecucion, ubicacion, sincronizador, cola, e.sesion, acciones, modelo::salir) }
                 }
             }
         }
@@ -66,12 +72,40 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Agenda(ordenes: ServicioOrdenes, ejecucion: ServicioEjecucion, ubicacion: pe.rutatecnica.app.ordenes.ProveedorUbicacion, sincronizador: pe.rutatecnica.app.ordenes.Sincronizador, sesion: Sesion, acciones: Acciones, alSalir: () -> Unit) {
+private fun Agenda(ordenes: ServicioOrdenes, ejecucion: ServicioEjecucion, ubicacion: pe.rutatecnica.app.ordenes.ProveedorUbicacion, sincronizador: pe.rutatecnica.app.ordenes.Sincronizador, cola: pe.rutatecnica.app.ordenes.ServicioCola, sesion: Sesion, acciones: Acciones, alSalirReal: () -> Unit) {
+    val resumen by cola.resumen.collectAsStateWithLifecycle()
+    val alcance = androidx.compose.runtime.rememberCoroutineScope()
+    var panelAbierto by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var confirmarSalida by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { cola.refrescar() }
+    // Salir con cambios sin enviar los perdería: se pregunta antes.
+    val alSalir = { if (resumen.pendientes > 0) confirmarSalida = true else alSalirReal() }
+    val indicador: @Composable () -> Unit = { IndicadorSincronizacion(resumen, alTocar = { panelAbierto = true }) }
+    if (panelAbierto) {
+        val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as RutaTecnicaApp
+        PanelSincronizacion(
+            resumen = resumen,
+            cargarPendientes = cola::pendientes,
+            alEnviarAhora = { pe.rutatecnica.app.ordenes.SincronizarWorker.programar(app) },
+            alReintentar = { alcance.launch { cola.reintentar(it.id) } },
+            alDescartar = { alcance.launch { cola.descartar(it) } },
+            alCerrar = { panelAbierto = false },
+        )
+    }
+    if (confirmarSalida) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmarSalida = false },
+            title = { androidx.compose.material3.Text("Tienes cambios sin enviar") },
+            text = { androidx.compose.material3.Text("Hay ${resumen.pendientes} cambio(s) que todavía no llegaron al servidor. Si cierras sesión ahora se perderán. Espera a tener internet para que se envíen.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { confirmarSalida = false; alcance.launch { cola.vaciarTodo(); alSalirReal() } }) { androidx.compose.material3.Text("Salir y perderlos") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmarSalida = false }) { androidx.compose.material3.Text("Cancelar") } },
+        )
+    }
     val modelo: ModeloAgenda = viewModel(
         key = "agenda-${sesion.userId}",
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = ModeloAgenda(ordenes, sincronizador = sincronizador) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = ModeloAgenda(ordenes, sincronizador = sincronizador, resumenCola = cola.resumen.map { it.pendientes }) as T
         },
     )
     val estado by modelo.estado.collectAsStateWithLifecycle()
@@ -94,7 +128,7 @@ private fun Agenda(ordenes: ServicioOrdenes, ejecucion: ServicioEjecucion, ubica
                 ) as T
             },
         )
-        PantallaDetalleOrden(abierta, zona, detalle, modelo::cerrarDetalle, acciones::llamar, acciones::irAlSitio, alSalir)
+        PantallaDetalleOrden(abierta, zona, detalle, modelo::cerrarDetalle, acciones::llamar, acciones::irAlSitio, alSalir, indicador)
     } else {
         PantallaAgenda(
             estado = estado,
@@ -107,6 +141,7 @@ private fun Agenda(ordenes: ServicioOrdenes, ejecucion: ServicioEjecucion, ubica
             alHoy = modelo::irAHoy,
             alReintentar = modelo::cargar,
             alSalir = alSalir,
+            indicador = indicador,
         )
     }
 }

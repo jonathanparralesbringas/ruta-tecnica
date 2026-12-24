@@ -6,6 +6,8 @@ import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -36,17 +38,24 @@ class ModeloAgenda(
     private val hoy: () -> LocalDate = { LocalDate.now() },
     /** Si se da, cada vez que se lee la agenda con internet se renueva la copia local. */
     private val sincronizador: Sincronizador? = null,
+    /** Cuando cambia lo pendiente de envío, la agenda se vuelve a leer en silencio. */
+    private val resumenCola: kotlinx.coroutines.flow.Flow<Int>? = null,
 ) : ViewModel() {
     private val _estado = MutableStateFlow(EstadoAgenda(dia = hoy()))
     val estado: StateFlow<EstadoAgenda> = _estado.asStateFlow()
     private var trabajo: Job? = null
 
-    init { cargar() }
+    init {
+        cargar()
+        resumenCola?.let { flujo ->
+            viewModelScope.launch { flujo.distinctUntilChanged().drop(1).collect { cargar(silencioso = true) } }
+        }
+    }
 
-    fun cargar() {
+    fun cargar(silencioso: Boolean = false) {
         trabajo?.cancel() // si el técnico cambia de día rápido, vale solo la última respuesta
         val dia = _estado.value.dia
-        _estado.value = _estado.value.copy(cargando = true, error = null)
+        if (!silencioso) _estado.value = _estado.value.copy(cargando = true, error = null)
         trabajo = viewModelScope.launch {
             val r = servicio.agenda(dia)
             _estado.value = when (r) {

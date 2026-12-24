@@ -6,7 +6,7 @@ App Android nativa (Kotlin) y panel web para empresas de servicios en campo (int
 
 ## Estado
 
-Sprint 6 de 11 · Evidencias y base local: al llegar y al terminar la app registra la ubicación y la compara con el sitio (a más de 200 m queda «fuera de rango»); el cliente firma en la pantalla (o se anota por qué no); el panel muestra fotos por etiqueta, firma, hora y ubicación; y la agenda de hoy y los dos días siguientes queda guardada en el teléfono para verla sin internet (APK de prueba).
+Sprint 7 de 11 · Trabajo sin conexión: lo que el técnico hace sin internet (estado, checklist, notas, materiales, fotos y firma) se guarda en el teléfono en una cola ordenada y se envía solo al volver la señal, sin duplicar y con reintentos; un indicador muestra «En línea / Sin conexión / Sincronizando» y cuántos cambios faltan (APK de prueba). Antes, Sprint 6 · Evidencias y base local: al llegar y al terminar la app registra la ubicación y la compara con el sitio (a más de 200 m queda «fuera de rango»); el cliente firma en la pantalla (o se anota por qué no); el panel muestra fotos por etiqueta, firma, hora y ubicación; y la agenda de hoy y los dos días siguientes queda guardada en el teléfono para verla sin internet (APK de prueba).
 
 Cada sprint termina con un APK instalable que se prueba en un teléfono real (no en el emulador).
 

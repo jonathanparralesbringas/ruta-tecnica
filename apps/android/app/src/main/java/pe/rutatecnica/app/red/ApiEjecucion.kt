@@ -27,7 +27,8 @@ interface ApiEjecucion {
     suspend fun marcarPaso(accessToken: String, pasoId: String, resultado: ResultadoPaso, observacion: String?)
     suspend fun guardarNotas(accessToken: String, ordenId: String, notas: String?)
     suspend fun materiales(accessToken: String, ordenId: String): List<Material>
-    suspend fun agregarMaterial(accessToken: String, ordenId: String, nombre: String, cantidad: Double, unidad: String?): Material
+    /** [id] lo elige quien llama: si el envío se repite, el servidor lo reconoce y no duplica el material. */
+    suspend fun agregarMaterial(accessToken: String, ordenId: String, nombre: String, cantidad: Double, unidad: String?, id: String? = null): Material
     suspend fun quitarMaterial(accessToken: String, materialId: String)
     suspend fun fotos(accessToken: String, ordenId: String): List<Foto>
 
@@ -39,6 +40,8 @@ interface ApiEjecucion {
         userId: String,
         etiqueta: EtiquetaFoto,
         jpeg: ByteArray,
+        /** Si se da, el archivo y el registro se llaman así y repetir el envío no duplica nada. */
+        evidenciaId: String? = null,
     ): Foto
 
     suspend fun descargarFoto(accessToken: String, ruta: String): ByteArray
@@ -46,8 +49,11 @@ interface ApiEjecucion {
     /** La firma de la orden, o `null` si todavía no hay. */
     suspend fun firma(accessToken: String, ordenId: String): Firma?
 
-    suspend fun subirFirma(accessToken: String, empresaId: String, ordenId: String, userId: String, firmante: String, png: ByteArray): Firma
+    suspend fun subirFirma(accessToken: String, empresaId: String, ordenId: String, userId: String, firmante: String, png: ByteArray, evidenciaId: String? = null): Firma
 
     /** Por qué se completa sin firma; `null` lo borra. */
+    /** El estado de la orden en el servidor, o `null` si no se ve. */
+    suspend fun estado(accessToken: String, ordenId: String): EstadoOrden?
+
     suspend fun guardarMotivoSinFirma(accessToken: String, ordenId: String, motivo: String?)
 }

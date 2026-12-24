@@ -7,6 +7,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pe.rutatecnica.app.datos.EstadoOrden
@@ -19,6 +22,8 @@ import pe.rutatecnica.app.datos.PasoOrden
 import pe.rutatecnica.app.datos.ResultadoPaso
 import pe.rutatecnica.app.ordenes.CompresionFoto
 import pe.rutatecnica.app.ordenes.DatosAvance
+import pe.rutatecnica.app.ordenes.FirmaPendiente
+import pe.rutatecnica.app.ordenes.FotoPendiente
 import pe.rutatecnica.app.ordenes.Ejecucion
 import pe.rutatecnica.app.ordenes.Geo
 import pe.rutatecnica.app.ordenes.LecturaUbicacion
@@ -37,6 +42,9 @@ data class EstadoDetalle(
     val materiales: List<Material> = emptyList(),
     val fotos: List<Foto> = emptyList(),
     val firma: Firma? = null,
+    /** Fotos y firma ya tomadas que esperan para subirse (se envían solas con internet). */
+    val fotosPendientes: List<FotoPendiente> = emptyList(),
+    val firmaPendiente: FirmaPendiente? = null,
     /** Lo que hay escrito en «motivo para completar sin firma» (puede no estar guardado todavía). */
     val motivoSinFirma: String = "",
     val motivoSinFirmaGuardado: String = "",
@@ -57,6 +65,8 @@ data class EstadoDetalle(
 ) {
     val notasSinGuardar: Boolean get() = notas.trim() != notasGuardadas.trim()
     val motivoSinGuardar: Boolean get() = motivoSinFirma.trim() != motivoSinFirmaGuardado.trim()
+    val hayFirma: Boolean get() = firma != null || firmaPendiente != null
+    val totalFotos: Int get() = fotos.size + fotosPendientes.size
 }
 
 /** Todo lo que se hace dentro de una orden: avanzar de estado, pasos, notas, materiales y fotos. */
@@ -85,14 +95,22 @@ class ModeloDetalle(
     val estado: StateFlow<EstadoDetalle> = _estado.asStateFlow()
     private val cacheFotos = HashMap<String, ByteArray>()
 
-    init { cargar() }
+    init {
+        cargar()
+        // Cuando la cola cambia (se envió algo, volvió la señal) se vuelve a leer en silencio para que lo subido salga de «pendiente».
+        servicio.resumenCola?.let { flujo ->
+            viewModelScope.launch { flujo.map { it.pendientes }.distinctUntilChanged().drop(1).collect { cargar(silencioso = true) } }
+        }
+    }
+
+    private fun avisoPendiente(texto: String, pendiente: Boolean) = if (pendiente) "$texto Sin internet: se enviará solo." else texto
 
     private fun actualizar(f: EstadoDetalle.() -> EstadoDetalle) { _estado.value = _estado.value.f() }
 
     private fun fallo(r: Resultado.Error) = actualizar { copy(error = r.mensaje, sesionCaducada = sesionCaducada || r.sesionCaducada, ocupado = false, subiendoFoto = false) }
 
-    fun cargar() {
-        actualizar { copy(cargando = true, error = null) }
+    fun cargar(silencioso: Boolean = false) {
+        if (!silencioso) actualizar { copy(cargando = true, error = null) }
         viewModelScope.launch {
             val pasos = servicio.pasos(ordenId)
             val materiales = servicio.materiales(ordenId)
@@ -100,18 +118,24 @@ class ModeloDetalle(
             val firma = servicio.firma(ordenId)
             val primerError = listOf(pasos, materiales, fotos, firma).filterIsInstance<Resultado.Error>().firstOrNull()
             if (pasos is Resultado.Ok && materiales is Resultado.Ok) servicio.recordar(ordenId, pasos.valor, materiales.valor)
+            val fotosEnCola = servicio.fotosPendientes(ordenId)
+            val firmaEnCola = servicio.firmaPendiente(ordenId)
             if (primerError?.mensaje == MensajesEjecucion.RED) {
                 val copia = servicio.detalleLocal(ordenId)
                 if (copia != null) {
-                    actualizar { copy(cargando = false, pasos = copia.pasos, materiales = copia.materiales, sinConexion = true, error = null) }
+                    val d = servicio.superponer(ordenId, copia.pasos, copia.materiales)
+                    actualizar { copy(cargando = false, pasos = d.pasos, materiales = d.materiales, fotosPendientes = fotosEnCola, firmaPendiente = firmaEnCola, sinConexion = true, error = null) }
                     return@launch
                 }
             }
+            val d = if (pasos is Resultado.Ok && materiales is Resultado.Ok) servicio.superponer(ordenId, pasos.valor, materiales.valor) else null
             actualizar {
                 copy(
                     cargando = false,
-                    pasos = (pasos as? Resultado.Ok)?.valor ?: this.pasos,
-                    materiales = (materiales as? Resultado.Ok)?.valor ?: this.materiales,
+                    pasos = d?.pasos ?: this.pasos,
+                    materiales = d?.materiales ?: this.materiales,
+                    fotosPendientes = fotosEnCola,
+                    firmaPendiente = firmaEnCola,
                     fotos = (fotos as? Resultado.Ok)?.valor ?: this.fotos,
                     firma = (firma as? Resultado.Ok)?.valor ?: this.firma,
                     sinConexion = false,
@@ -148,7 +172,7 @@ class ModeloDetalle(
         return DatosAvance(
             ubicacion = (lectura as? LecturaUbicacion.Obtenida)?.ubicacion,
             motivoSinUbicacion = (lectura as? LecturaUbicacion.Sin)?.motivo,
-            hayFirma = e.firma != null,
+            hayFirma = e.hayFirma,
             motivoSinFirma = e.motivoSinFirmaGuardado,
         )
     }
@@ -180,7 +204,7 @@ class ModeloDetalle(
                         confirmada != null -> " Quedó marcado como fuera de rango."
                         else -> ""
                     }
-                    actualizar { copy(ocupado = false, aviso = "Listo: ${r.valor.nombre.lowercase()}.$nota") }
+                    actualizar { copy(ocupado = false, aviso = avisoPendiente("Listo: ${r.valor.nombre.lowercase()}.$nota", r.pendiente)) }
                     alCambiarEstado()
                 }
                 is Resultado.Error -> fallo(r)
@@ -196,7 +220,7 @@ class ModeloDetalle(
         viewModelScope.launch {
             when (val r = servicio.guardarMotivoSinFirma(ordenId, _estado.value.motivoSinFirma)) {
                 is Resultado.Ok -> actualizar {
-                    copy(ocupado = false, motivoSinFirma = r.valor.orEmpty(), motivoSinFirmaGuardado = r.valor.orEmpty(), aviso = if (r.valor == null) "Motivo borrado." else "Motivo guardado.")
+                    copy(ocupado = false, motivoSinFirma = r.valor.orEmpty(), motivoSinFirmaGuardado = r.valor.orEmpty(), aviso = avisoPendiente(if (r.valor == null) "Motivo borrado." else "Motivo guardado.", r.pendiente))
                 }
                 is Resultado.Error -> fallo(r)
             }
@@ -205,13 +229,17 @@ class ModeloDetalle(
 
     /** [png] es el dibujo del cliente ya convertido; `null` o vacío si no dibujó nada. */
     fun guardarFirma(firmante: String, png: ByteArray?) {
-        if (_estado.value.guardandoFirma || _estado.value.firma != null) return
+        if (_estado.value.guardandoFirma || _estado.value.hayFirma) return
         actualizar { copy(guardandoFirma = true, error = null, aviso = null) }
         viewModelScope.launch {
             when (val r = servicio.subirFirma(ordenId, empresaId, userId, firmante, png)) {
                 is Resultado.Ok -> {
                     png?.let { cacheFotos[r.valor.ruta] = it }
-                    actualizar { copy(guardandoFirma = false, firma = r.valor, aviso = "Firma guardada.") }
+                    if (r.pendiente) {
+                        actualizar { copy(guardandoFirma = false, firmaPendiente = FirmaPendiente(r.valor.id, r.valor.firmante, "firma-${r.valor.id}.png"), aviso = "Firma guardada en el teléfono. Se enviará sola.") }
+                    } else {
+                        actualizar { copy(guardandoFirma = false, firma = r.valor, aviso = "Firma guardada.") }
+                    }
                 }
                 is Resultado.Error -> actualizar {
                     copy(guardandoFirma = false, error = r.mensaje, sesionCaducada = sesionCaducada || r.sesionCaducada)
@@ -224,9 +252,9 @@ class ModeloDetalle(
         if (_estado.value.ocupado) return
         actualizar { copy(ocupado = true, error = null, aviso = null) }
         viewModelScope.launch {
-            when (val r = servicio.marcarPaso(paso, resultado, observacion)) {
+            when (val r = servicio.marcarPaso(ordenId, paso, resultado, observacion)) {
                 is Resultado.Ok -> {
-                    actualizar { copy(ocupado = false, pasos = pasos.map { if (it.id == paso.id) r.valor else it }) }
+                    actualizar { copy(ocupado = false, pasos = pasos.map { if (it.id == paso.id) r.valor else it }, aviso = if (r.pendiente) "Guardado en el teléfono. Se enviará solo." else null) }
                     servicio.recordar(ordenId, _estado.value.pasos, _estado.value.materiales)
                 }
                 is Resultado.Error -> fallo(r)
@@ -241,7 +269,7 @@ class ModeloDetalle(
         actualizar { copy(ocupado = true, error = null, aviso = null) }
         viewModelScope.launch {
             when (val r = servicio.guardarNotas(ordenId, _estado.value.notas)) {
-                is Resultado.Ok -> actualizar { copy(ocupado = false, notas = r.valor.orEmpty(), notasGuardadas = r.valor.orEmpty(), aviso = "Notas guardadas.") }
+                is Resultado.Ok -> actualizar { copy(ocupado = false, notas = r.valor.orEmpty(), notasGuardadas = r.valor.orEmpty(), aviso = avisoPendiente("Notas guardadas.", r.pendiente)) }
                 is Resultado.Error -> fallo(r)
             }
         }
@@ -266,7 +294,7 @@ class ModeloDetalle(
         if (_estado.value.ocupado) return
         actualizar { copy(ocupado = true, error = null, aviso = null) }
         viewModelScope.launch {
-            when (val r = servicio.quitarMaterial(material.id)) {
+            when (val r = servicio.quitarMaterial(ordenId, material.id)) {
                 is Resultado.Ok -> {
                     actualizar { copy(ocupado = false, materiales = materiales.filterNot { it.id == material.id }) }
                     servicio.recordar(ordenId, _estado.value.pasos, _estado.value.materiales)
@@ -286,14 +314,26 @@ class ModeloDetalle(
                 actualizar { copy(subiendoFoto = false, error = "No se pudo leer esa imagen.") }
                 return@launch
             }
-            when (val r = servicio.subirFoto(ordenId, empresaId, userId, etiqueta, jpeg, _estado.value.fotos.size)) {
+            when (val r = servicio.subirFoto(ordenId, empresaId, userId, etiqueta, jpeg, _estado.value.totalFotos)) {
                 is Resultado.Ok -> {
                     cacheFotos[r.valor.ruta] = jpeg
-                    actualizar { copy(subiendoFoto = false, fotos = fotos + r.valor, aviso = "Foto guardada (${etiqueta.nombre.lowercase()}).") }
+                    if (r.pendiente) {
+                        val nueva = FotoPendiente(r.valor.id, etiqueta, "foto-${r.valor.id}.jpg")
+                        cacheFotos[nueva.archivo] = jpeg
+                        actualizar { copy(subiendoFoto = false, fotosPendientes = fotosPendientes + nueva, aviso = "Foto guardada (${etiqueta.nombre.lowercase()}). Se sube sola con internet.") }
+                    } else {
+                        actualizar { copy(subiendoFoto = false, fotos = fotos + r.valor, aviso = "Foto guardada (${etiqueta.nombre.lowercase()}).") }
+                    }
                 }
                 is Resultado.Error -> fallo(r)
             }
         }
+    }
+
+    /** Bytes de una foto o firma que todavía está en el teléfono. */
+    suspend fun bytesPendiente(archivo: String): ByteArray? {
+        cacheFotos[archivo]?.let { return it }
+        return servicio.leerArchivoPendiente(archivo)?.also { cacheFotos[archivo] = it }
     }
 
     /** Bytes de una foto ya subida (para la miniatura); se guardan para no descargarla dos veces. */

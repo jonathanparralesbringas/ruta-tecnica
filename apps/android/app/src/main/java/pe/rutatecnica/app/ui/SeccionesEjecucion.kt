@@ -162,7 +162,7 @@ fun SeccionesEjecucion(orden: OrdenAgenda, modelo: ModeloDetalle, estado: Estado
         return
     }
     if (estado.pasos.isNotEmpty()) Checklist(estado.pasos, activa, estado.ocupado, modelo)
-    Fotos(estado.fotos, activa, estado.subiendoFoto, modelo)
+    Fotos(estado.fotos, estado.fotosPendientes, activa, estado.subiendoFoto, modelo)
     Materiales(estado.materiales, activa, estado.ocupado, modelo)
     Notas(estado, activa, modelo)
     TarjetaFirma(orden, estado, activa, modelo)
@@ -211,7 +211,7 @@ private fun PasoFila(paso: PasoOrden, habilitado: Boolean, modelo: ModeloDetalle
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Fotos(fotos: List<Foto>, activa: Boolean, subiendo: Boolean, modelo: ModeloDetalle) {
+private fun Fotos(fotos: List<Foto>, pendientes: List<pe.rutatecnica.app.ordenes.FotoPendiente>, activa: Boolean, subiendo: Boolean, modelo: ModeloDetalle) {
     val contexto = LocalContext.current
     var etiqueta by rememberSaveable { mutableStateOf(EtiquetaFoto.ANTES) }
     var rutaTemporal by rememberSaveable { mutableStateOf<String?>(null) }
@@ -226,11 +226,12 @@ private fun Fotos(fotos: List<Foto>, activa: Boolean, subiendo: Boolean, modelo:
     val galeria = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null) modelo.agregarFoto(etiqueta) { contexto.contentResolver.openInputStream(uri)?.use { it.readBytes() } }
     }
-    val lleno = fotos.size >= Ejecucion.MAX_FOTOS
+    val total = fotos.size + pendientes.size
+    val lleno = total >= Ejecucion.MAX_FOTOS
 
     Tarjeta {
         Titulo("Fotos")
-        Text("${fotos.size} de ${Ejecucion.MAX_FOTOS}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("$total de ${Ejecucion.MAX_FOTOS}" + if (pendientes.isNotEmpty()) " · ${pendientes.size} por subir" else "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (activa) {
             Spacer(Modifier.height(Espacio.e3))
             Text("Etiqueta de la próxima foto", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -259,12 +260,29 @@ private fun Fotos(fotos: List<Foto>, activa: Boolean, subiendo: Boolean, modelo:
                 Text("Subiendo foto…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (fotos.isNotEmpty()) {
+        if (fotos.isNotEmpty() || pendientes.isNotEmpty()) {
             Spacer(Modifier.height(Espacio.e3))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(Espacio.e3), verticalArrangement = Arrangement.spacedBy(Espacio.e3)) {
                 fotos.forEach { Miniatura(it, modelo) }
+                pendientes.forEach { MiniaturaPendiente(it, modelo) }
             }
         }
+    }
+}
+
+@Composable
+private fun MiniaturaPendiente(foto: pe.rutatecnica.app.ordenes.FotoPendiente, modelo: ModeloDetalle) {
+    val imagen by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, foto.archivo) {
+        value = modelo.bytesPendiente(foto.archivo)?.let { bytes ->
+            val o = BitmapFactory.Options().apply { inSampleSize = 4 }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, o)?.asImageBitmap()
+        }
+    }
+    Column(Modifier.semantics(mergeDescendants = true) { contentDescription = "Foto ${foto.etiqueta.nombre.lowercase()}, por subir" }, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(96.dp).clip(MaterialTheme.shapes.small).background(Color(Paleta.SUPERFICIE_SUAVE)), contentAlignment = Alignment.Center) {
+            imagen?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().height(96.dp)) }
+        }
+        Text("${foto.etiqueta.nombre} · por subir", style = MaterialTheme.typography.labelMedium, color = Color(Paleta.PRIMARIO_TINTA))
     }
 }
 

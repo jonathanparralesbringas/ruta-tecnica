@@ -13,19 +13,26 @@ import pe.rutatecnica.app.datos.OrdenAgenda
  * La base local del teléfono (SQLite). Guarda cada orden y cada detalle como JSON junto a la columna por la que se busca
  * (la fecha), que es lo único que hace falta consultar. Todo corre fuera del hilo principal.
  */
-class AlmacenSqlite(contexto: Context, nombre: String = "ruta_tecnica.db") : AlmacenLocal {
-    private class Ayudante(contexto: Context, nombre: String) : SQLiteOpenHelper(contexto, nombre, null, 1) {
+class AlmacenSqlite(contexto: Context, nombre: String = "ruta_tecnica.db") : AlmacenLocal, ColaLocal {
+    private class Ayudante(contexto: Context, nombre: String) : SQLiteOpenHelper(contexto, nombre, null, 2) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE ordenes (id TEXT PRIMARY KEY, programada_ms INTEGER NOT NULL, json TEXT NOT NULL)")
             db.execSQL("CREATE INDEX ordenes_fecha ON ordenes (programada_ms)")
             db.execSQL("CREATE TABLE detalles (orden_id TEXT PRIMARY KEY, json TEXT NOT NULL)")
             db.execSQL("CREATE TABLE ventana (id INTEGER PRIMARY KEY CHECK (id = 1), desde_ms INTEGER NOT NULL, hasta_ms INTEGER NOT NULL, sincronizado_ms INTEGER NOT NULL)")
+            crearCola(db)
+        }
+
+        private fun crearCola(db: SQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS cola (id INTEGER PRIMARY KEY AUTOINCREMENT, usuario TEXT NOT NULL, json TEXT NOT NULL, " +
+                    "fallida INTEGER NOT NULL DEFAULT 0, intentos INTEGER NOT NULL DEFAULT 0, proximo_ms INTEGER, error TEXT)",
+            )
         }
 
         override fun onUpgrade(db: SQLiteDatabase, antes: Int, ahora: Int) {
-            // Es una copia: ante un cambio de versión se descarta y se vuelve a sincronizar.
-            listOf("ordenes", "detalles", "ventana").forEach { db.execSQL("DROP TABLE IF EXISTS $it") }
-            onCreate(db)
+            // La copia se puede volver a bajar, pero la cola tiene trabajo del técnico que no existe en otro lado: nunca se descarta.
+            if (antes < 2) crearCola(db)
         }
     }
 
@@ -110,4 +117,54 @@ class AlmacenSqlite(contexto: Context, nombre: String = "ruta_tecnica.db") : Alm
             db.endTransaction()
         }
     }
+
+    // ------------------------------------------------------------------ cola de envío
+    override suspend fun encolar(usuario: String, operacion: Operacion): Long = withContext(Dispatchers.IO) {
+        ayudante.writableDatabase.insertOrThrow(
+            "cola", null,
+            ContentValues().apply { put("usuario", usuario); put("json", CodecCola.codificar(operacion)) },
+        )
+    }
+
+    override suspend fun pendientes(usuario: String): List<Pendiente> = withContext(Dispatchers.IO) {
+        ayudante.readableDatabase.query("cola", arrayOf("id", "json", "fallida", "intentos", "proximo_ms", "error"), "usuario = ?", arrayOf(usuario), null, null, "id ASC").use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val op = CodecCola.decodificar(c.getString(1)) ?: continue
+                    add(
+                        Pendiente(
+                            c.getLong(0), op,
+                            if (c.getInt(2) == 1) EstadoPendiente.FALLIDA else EstadoPendiente.EN_COLA,
+                            c.getInt(3),
+                            if (c.isNull(4)) null else Instant.ofEpochMilli(c.getLong(4)),
+                            if (c.isNull(5)) null else c.getString(5),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    override suspend fun eliminar(id: Long) { withContext(Dispatchers.IO) { ayudante.writableDatabase.delete("cola", "id = ?", arrayOf(id.toString())) } }
+
+    override suspend fun registrarIntento(id: Long, intentos: Int, proximo: Instant?, error: String?, fallida: Boolean) {
+        withContext(Dispatchers.IO) {
+            val v = ContentValues().apply {
+                put("intentos", intentos)
+                if (proximo == null) putNull("proximo_ms") else put("proximo_ms", proximo.toEpochMilli())
+                if (error == null) putNull("error") else put("error", error)
+                put("fallida", if (fallida) 1 else 0)
+            }
+            ayudante.writableDatabase.update("cola", v, "id = ?", arrayOf(id.toString()))
+        }
+    }
+
+    override suspend fun reintentar(id: Long) {
+        withContext(Dispatchers.IO) {
+            val v = ContentValues().apply { put("fallida", 0); put("intentos", 0); putNull("proximo_ms"); putNull("error") }
+            ayudante.writableDatabase.update("cola", v, "id = ?", arrayOf(id.toString()))
+        }
+    }
+
+    override suspend fun vaciar() { withContext(Dispatchers.IO) { ayudante.writableDatabase.delete("cola", null, null) } }
 }

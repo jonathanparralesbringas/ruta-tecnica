@@ -18,7 +18,7 @@ enum class TipoErrorApi { CREDENCIALES, RED, SESION_CADUCADA, LIMITE, CORREO_INV
     OTRO,
 }
 
-class ErrorApi(val tipo: TipoErrorApi, mensaje: String = tipo.name, causa: Throwable? = null) :
+class ErrorApi(val tipo: TipoErrorApi, mensaje: String = tipo.name, causa: Throwable? = null, val codigoHttp: Int? = null) :
     Exception(mensaje, causa)
 
 /**

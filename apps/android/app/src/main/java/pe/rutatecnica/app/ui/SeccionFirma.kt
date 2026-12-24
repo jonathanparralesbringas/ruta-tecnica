@@ -44,7 +44,8 @@ import pe.rutatecnica.app.ordenes.FirmaPng
 @Composable
 fun TarjetaFirma(orden: OrdenAgenda, estado: EstadoDetalle, activa: Boolean, modelo: ModeloDetalle) {
     val firma = estado.firma
-    if (firma == null && !activa && estado.motivoSinFirmaGuardado.isBlank()) return
+    val pendiente = estado.firmaPendiente
+    if (firma == null && pendiente == null && !activa && estado.motivoSinFirmaGuardado.isBlank()) return
     Tarjeta {
         Text("Firma del cliente", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(Espacio.e2))
@@ -64,10 +65,22 @@ fun TarjetaFirma(orden: OrdenAgenda, estado: EstadoDetalle, activa: Boolean, mod
                     )
                 }
             }
+            pendiente != null -> {
+                Text("Firmó ${pendiente.firmante} · por subir", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(Espacio.e2))
+                val imagen by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, pendiente.archivo) {
+                    value = modelo.bytesPendiente(pendiente.archivo)?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+                }
+                imagen?.let {
+                    Image(it, contentDescription = "Firma de ${pendiente.firmante}, por subir", contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxWidth().height(140.dp).background(Color.White, MaterialTheme.shapes.small).border(1.dp, Color(Paleta.LINEA), MaterialTheme.shapes.small))
+                }
+                Text("Se sube sola cuando haya internet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             activa -> FormularioFirma(estado, modelo)
             else -> Text("Sin firma. Motivo: ${estado.motivoSinFirmaGuardado}", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
         }
-        if (firma == null && activa) MotivoSinFirma(estado, modelo)
+        if (firma == null && pendiente == null && activa) MotivoSinFirma(estado, modelo)
     }
 }
 

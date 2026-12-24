@@ -10,6 +10,12 @@ import pe.rutatecnica.app.auth.AlmacenSesionConLimpieza
 import pe.rutatecnica.app.auth.ServicioAuth
 import pe.rutatecnica.app.ordenes.AlmacenLocal
 import pe.rutatecnica.app.ordenes.AlmacenSqlite
+import pe.rutatecnica.app.ordenes.ArchivosAndroid
+import pe.rutatecnica.app.ordenes.MonitorRed
+import pe.rutatecnica.app.ordenes.ProcesadorCola
+import pe.rutatecnica.app.ordenes.ServicioCola
+import pe.rutatecnica.app.ordenes.Sincronizacion
+import pe.rutatecnica.app.ordenes.SincronizarWorker
 import pe.rutatecnica.app.ordenes.ProveedorUbicacion
 import pe.rutatecnica.app.ordenes.Sincronizador
 import pe.rutatecnica.app.ordenes.ServicioEjecucion
@@ -24,7 +30,39 @@ class RutaTecnicaApp : Application() {
     private val tareasDeFondo = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** La base local del teléfono: agenda de los próximos días y su checklist, para trabajar sin internet. */
-    val almacenLocal: AlmacenLocal by lazy { AlmacenSqlite(this) }
+    private val baseLocal by lazy { AlmacenSqlite(this) }
+    val almacenLocal: AlmacenLocal get() = baseLocal
+    private val almacenSesion by lazy { AlmacenSesionCifrado(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Al ganar o perder internet se actualiza el indicador, y al volver la señal se envía lo pendiente.
+        MonitorRed(this) { enLinea ->
+            servicioCola.conexion(enLinea)
+            if (enLinea) SincronizarWorker.programar(this)
+        }.iniciar()
+        SincronizarWorker.programarPeriodico(this)
+    }
+
+    /** Los cambios hechos que todavía no se enviaron (y las fotos y firmas por subir). */
+    val servicioCola: ServicioCola by lazy {
+        ServicioCola(
+            cola = baseLocal,
+            archivos = ArchivosAndroid(this),
+            usuario = { almacenSesion.leer()?.userId },
+            disparar = { SincronizarWorker.programar(this) },
+        )
+    }
+
+    /** Envía la cola y baja lo nuevo; lo usa WorkManager. */
+    val sincronizacion: Sincronizacion by lazy {
+        Sincronizacion(
+            procesador = ProcesadorCola(servicioAuth::tokenValido, apiEjecucion, baseLocal, ArchivosAndroid(this)),
+            sincronizador = sincronizador,
+            cola = servicioCola,
+            usuario = { almacenSesion.leer()?.userId },
+        )
+    }
 
     private val apiOrdenes by lazy { ApiOrdenesHttp(urlSupabase, llaveSupabase) }
     private val apiEjecucion by lazy { ApiEjecucionHttp(urlSupabase, llaveSupabase) }
@@ -34,7 +72,7 @@ class RutaTecnicaApp : Application() {
         ServicioAuth(
             api = ApiSupabaseHttp(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_CLAVE),
             // Al cerrar la sesión se borra también la copia local: otro técnico en el mismo teléfono no ve la agenda ajena.
-            almacen = AlmacenSesionConLimpieza(AlmacenSesionCifrado(this)) { tareasDeFondo.launch { almacenLocal.borrarTodo() } },
+            almacen = AlmacenSesionConLimpieza(almacenSesion) { tareasDeFondo.launch { almacenLocal.borrarTodo() } },
         )
     }
 
@@ -44,6 +82,7 @@ class RutaTecnicaApp : Application() {
             token = servicioAuth::tokenValido,
             api = apiOrdenes,
             local = almacenLocal,
+            cola = servicioCola,
         )
     }
 
@@ -61,6 +100,7 @@ class RutaTecnicaApp : Application() {
             token = servicioAuth::tokenValido,
             api = apiEjecucion,
             local = almacenLocal,
+            cola = servicioCola,
         )
     }
 }
