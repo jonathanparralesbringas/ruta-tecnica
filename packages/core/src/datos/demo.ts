@@ -10,7 +10,9 @@ import {
   type DatosSitio,
   type DatosTipoServicio,
   type DatosUsuario,
+  type AvisoUsuario,
   type DetalleOrden,
+  type IncidenteOrden,
   type EstadoOrden,
   type EventoOrden,
   type EvidenciaOrden,
@@ -21,6 +23,7 @@ import {
   type PasoOrden,
   type RepositorioDatos,
   type Sitio,
+  type Tablero,
   type TipoServicio,
   type Usuario,
 } from './tipos';
@@ -311,6 +314,7 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
       fueraDeRango: null,
       sinUbicacion: false,
       ubicacion: null,
+      ocurrioEn: null,
       ...e,
     });
     eventos.set(ordenId, lista);
@@ -351,6 +355,37 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
     distanciaM: 330,
     fueraDeRango: true,
   });
+  const incidentes: (IncidenteOrden & { ordenId: string })[] = [
+    {
+      id: 'i1',
+      ordenId: 'o3',
+      motivo: 'El tablero estaba bajo llave; esperé 40 minutos a que lo abrieran.',
+      creadoPorNombre: tecnicoDemo,
+      creadoEn: ayer(9, 30),
+      resueltoEn: ayer(11, 0),
+      resueltoPorNombre: 'Lucía Paredes',
+    },
+  ];
+  const avisos: AvisoUsuario[] = [
+    {
+      id: 'a1',
+      tipo: 'orden_completada',
+      ordenId: 'o3',
+      titulo: 'Orden #3 completada',
+      cuerpo: `${tecnicoDemo} completó la orden #3.`,
+      creadaEn: ayer(10, 55),
+      leida: false,
+    },
+    {
+      id: 'a2',
+      tipo: 'incidente',
+      ordenId: 'o3',
+      titulo: 'Incidente en la orden #3',
+      cuerpo: `${tecnicoDemo}: El tablero estaba bajo llave; esperé 40 minutos a que lo abrieran.`,
+      creadaEn: ayer(9, 30),
+      leida: true,
+    },
+  ];
   const cambiarEstado = (o: Orden, nuevo: EstadoOrden, motivo: string | null = null) => {
     if (!transicionPermitida(o.estado, nuevo, rol)) {
       throw new ErrorDatos('validacion', `No se puede pasar una orden de ${o.estado} a ${nuevo}`);
@@ -489,6 +524,77 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
         pasos: cierres[id]?.pasos ?? [],
         materiales: cierres[id]?.materiales ?? [],
         evidencias: cierres[id]?.evidencias ?? [],
+        incidentes: incidentes
+          .filter((i) => i.ordenId === id)
+          .map(({ ordenId: _o, ...i }) => ({ ...i })),
+      };
+    },
+    async resolverIncidente(id) {
+      exigirCoordinacion();
+      const i = incidentes.find((x) => x.id === id);
+      if (!i) throw new ErrorDatos('desconocido', 'No se encontró el incidente.');
+      i.resueltoEn = new Date().toISOString();
+      i.resueltoPorNombre = sesion.perfil.nombreCompleto;
+    },
+    async listarAvisos() {
+      if (rol === 'tecnico') return [];
+      return [...avisos]
+        .sort((a, b) => b.creadaEn.localeCompare(a.creadaEn))
+        .map((a) => ({ ...a }));
+    },
+    async marcarAvisosLeidos(ids) {
+      for (const a of avisos) if (!ids || ids.includes(a.id)) a.leida = true;
+    },
+    async tablero(rango) {
+      if (rango.desde > rango.hasta)
+        throw new ErrorDatos('validacion', 'El rango de fechas no es válido');
+      const dia = (iso: string) =>
+        new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+      const dentro = ordenes.filter(
+        (o) => dia(o.programadaPara) >= rango.desde && dia(o.programadaPara) <= rango.hasta,
+      );
+      const cierre = (id: string) =>
+        (eventos.get(id) ?? []).find(
+          (e) => e.tipo === 'estado_cambiado' && e.estadoNuevo === 'completada',
+        );
+      const inicio = (id: string) =>
+        (eventos.get(id) ?? []).find(
+          (e) => e.tipo === 'estado_cambiado' && e.estadoNuevo === 'en_ejecucion',
+        );
+      const hechas = dentro.filter((o) => o.estado === 'completada');
+      const duraciones = hechas.flatMap((o) => {
+        const a = inicio(o.id);
+        const b = cierre(o.id);
+        return a && b ? [(Date.parse(b.creadoEn) - Date.parse(a.creadoEn)) / 60000] : [];
+      });
+      const porEstado: Tablero['porEstado'] = {};
+      for (const o of dentro) porEstado[o.estado] = (porEstado[o.estado] ?? 0) + 1;
+      const tecnicos = new Map<string, { nombre: string; total: number; completadas: number }>();
+      for (const o of dentro) {
+        if (!o.tecnicoId) continue;
+        const t = tecnicos.get(o.tecnicoId) ?? {
+          nombre: o.tecnicoNombre ?? 'Sin nombre',
+          total: 0,
+          completadas: 0,
+        };
+        t.total += 1;
+        if (o.estado === 'completada') t.completadas += 1;
+        tecnicos.set(o.tecnicoId, t);
+      }
+      return {
+        total: dentro.length,
+        porEstado,
+        completadas: hechas.length,
+        aTiempo: hechas.filter((o) => {
+          const c = cierre(o.id);
+          return c ? dia(c.creadoEn) <= dia(o.programadaPara) : false;
+        }).length,
+        minutosPromedio: duraciones.length
+          ? Math.round((duraciones.reduce((a, b) => a + b, 0) / duraciones.length) * 10) / 10
+          : null,
+        porTecnico: [...tecnicos]
+          .map(([tecnicoId, t]) => ({ tecnicoId, ...t }))
+          .sort((a, b) => b.total - a.total || a.nombre.localeCompare(b.nombre, 'es')),
       };
     },
     async asignarOrden(id, tecnicoId) {

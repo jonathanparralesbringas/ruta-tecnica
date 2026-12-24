@@ -27,6 +27,9 @@ interface AlmacenLocal {
     /** Pone al día órdenes que ya se leyeron con internet (por ejemplo, tras cambiar su estado). */
     suspend fun actualizarOrdenes(ordenes: List<OrdenAgenda>)
 
+    /** Una orden de la copia local (para ponerle nombre en los avisos). */
+    suspend fun orden(ordenId: String): OrdenAgenda?
+
     suspend fun detalle(ordenId: String): DetalleLocal?
 
     suspend fun guardarDetalle(ordenId: String, detalle: DetalleLocal)

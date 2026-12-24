@@ -195,4 +195,40 @@ class ApiEjecucionHttpTest {
         api.guardarMotivoSinFirma("t", "o1", null)
         assertEquals("""{"motivo_sin_firma":null}""", servidor.takeRequest().body.readUtf8())
     }
+
+    @Test fun `un cambio hecho sin conexion manda la hora real en la cabecera`() = runTest {
+        servidor.enqueue(MockResponse().setBody("""[{"id":"o1"}]"""))
+        api.cambiarEstado("tok", "o1", EstadoOrden.EN_CAMINO, ocurrioEn = java.time.Instant.parse("2027-01-04T14:02:03Z"))
+        assertEquals("2027-01-04T14:02:03Z", servidor.takeRequest().getHeader("x-ocurrio-en"))
+    }
+
+    @Test fun `reportar un incidente manda su id y repetirlo no es un error`() = runTest {
+        servidor.enqueue(MockResponse().setResponseCode(201).setBody("""[{"id":"i1"}]"""))
+        api.reportarIncidente("tok", "o1", "i1", "Sin acceso")
+        val p = servidor.takeRequest()
+        assertEquals("POST", p.method)
+        assertEquals("/rest/v1/incidentes", p.requestUrl!!.encodedPath)
+        assertEquals("""{"id":"i1","orden_id":"o1","motivo":"Sin acceso"}""", p.body.readUtf8())
+        servidor.enqueue(MockResponse().setResponseCode(409).setBody("""{"code":"23505","message":"duplicate key"}"""))
+        api.reportarIncidente("tok", "o1", "i1", "Sin acceso")
+        servidor.enqueue(MockResponse().setResponseCode(400).setBody("""{"code":"RT001","message":"No se reportan incidentes en una orden cancelada"}"""))
+        assertEquals(TipoErrorApi.REGLA, fallo { api.reportarIncidente("tok", "o1", "i2", "Otro") }.tipo)
+    }
+
+    @Test fun `los avisos sin leer se piden del mas viejo al mas nuevo y se marcan leidos`() = runTest {
+        servidor.enqueue(MockResponse().setBody("""[{"id":"a1","tipo":"orden_asignada","orden_id":"o9","titulo":"Nueva orden #9","cuerpo":"Te asignaron la orden #9."}]"""))
+        val avisos = api.avisosSinLeer("tok")
+        val p = servidor.takeRequest()
+        assertEquals("is.null", p.requestUrl!!.queryParameter("leida_en"))
+        assertEquals("creada_en.asc", p.requestUrl!!.queryParameter("order"))
+        assertEquals(listOf(AvisoApp("a1", "orden_asignada", "o9", "Nueva orden #9", "Te asignaron la orden #9.")), avisos)
+        servidor.enqueue(MockResponse().setBody("[]"))
+        api.marcarAvisosLeidos("tok", listOf("a1", "a2"))
+        val m = servidor.takeRequest()
+        assertEquals("PATCH", m.method)
+        assertEquals("in.(a1,a2)", m.requestUrl!!.queryParameter("id"))
+        assertTrue(m.body.readUtf8().contains("leida_en"))
+        api.marcarAvisosLeidos("tok", emptyList())
+        assertEquals(2, servidor.requestCount)
+    }
 }

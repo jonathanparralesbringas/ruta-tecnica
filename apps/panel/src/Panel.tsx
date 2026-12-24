@@ -8,6 +8,8 @@ import { NuevaOrden } from './paginas/NuevaOrden';
 import { OrdenDetalle } from './paginas/OrdenDetalle';
 import { Ordenes } from './paginas/Ordenes';
 import { Servicios } from './paginas/Servicios';
+import { Tablero } from './paginas/Tablero';
+import { Avisos } from './Avisos';
 import { Usuarios } from './paginas/Usuarios';
 
 interface Enlace {
@@ -27,6 +29,7 @@ const ENLACES: Enlace[] = [
     texto: 'Clientes y sitios',
     activa: (r) => r.pagina === 'clientes' || r.pagina === 'cliente',
   },
+  { href: '#/tablero', texto: 'Tablero', activa: (r) => r.pagina === 'tablero' },
   { href: '#/servicios', texto: 'Tipos de servicio', activa: (r) => r.pagina === 'servicios' },
   {
     href: '#/usuarios',
@@ -60,6 +63,8 @@ export function Panel({
         return <Clientes repo={repo} />;
       case 'cliente':
         return <ClienteDetalle repo={repo} id={ruta.id ?? ''} />;
+      case 'tablero':
+        return <Tablero repo={repo} />;
       case 'servicios':
         return <Servicios repo={repo} rol={sesion.perfil.rol} />;
       case 'usuarios':
@@ -81,6 +86,7 @@ export function Panel({
           ))}
         </nav>
         <div className="rt-panel__persona">
+          <Avisos repo={repo} />
           <span>{sesion.perfil.nombreCompleto}</span>
           <StatusTag tono="primario">{NOMBRE_ROL[sesion.perfil.rol]}</StatusTag>
           <Button variante="secundario" onClick={onSalir}>

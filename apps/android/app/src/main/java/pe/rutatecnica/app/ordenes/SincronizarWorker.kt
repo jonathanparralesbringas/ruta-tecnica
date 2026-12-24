@@ -22,6 +22,7 @@ class SincronizarWorker(contexto: Context, parametros: WorkerParameters) : Corou
     override suspend fun doWork(): Result {
         val app = applicationContext as RutaTecnicaApp
         val r = app.sincronizacion.correr() ?: return Result.success() // sin sesión: no hay nada que enviar
+        if (!r.sinConexion && !r.sesionCaducada) app.servicioAvisos.revisar()
         val porEnviar = r.quedan - r.fallidas
         // Lo fallido espera al técnico (Reintentar/Descartar); con lo demás se vuelve a intentar.
         return if (r.sinConexion || porEnviar > 0) Result.retry() else Result.success()

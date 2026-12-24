@@ -34,8 +34,27 @@ import pe.rutatecnica.app.ui.PantallaRecuperar
 import pe.rutatecnica.app.ui.TemaRutaTecnica
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_ORDEN = "orden_id"
+
+        /** La orden que el técnico pidió abrir al tocar una notificación; la agenda la abre en cuanto la tiene. */
+        val ordenPedida = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(EXTRA_ORDEN)?.let { ordenPedida.value = it }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Al abrir la app se envía lo pendiente y se revisan los avisos nuevos.
+        pe.rutatecnica.app.ordenes.SincronizarWorker.programar(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        intent?.getStringExtra(EXTRA_ORDEN)?.let { ordenPedida.value = it }
         enableEdgeToEdge()
         val servicio = (application as RutaTecnicaApp).servicioAuth
         val ordenes = (application as RutaTecnicaApp).servicioOrdenes
@@ -110,6 +129,14 @@ private fun Agenda(ordenes: ServicioOrdenes, ejecucion: ServicioEjecucion, ubica
     )
     val estado by modelo.estado.collectAsStateWithLifecycle()
     val zona = remember { ZoneId.systemDefault() }
+    val pedida by MainActivity.ordenPedida.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(pedida, estado.ordenes, estado.cargado) {
+        val id = pedida ?: return@LaunchedEffect
+        val orden = estado.ordenes.firstOrNull { it.id == id }
+        if (orden != null) { modelo.abrir(orden); MainActivity.ordenPedida.value = null }
+        else if (estado.cargado) MainActivity.ordenPedida.value = null // no está en el día que se ve: se muestra la agenda
+    }
+    PedirPermisoDeAvisos()
     val abierta = estado.ordenAbierta
     if (abierta != null) {
         val detalle: ModeloDetalle = viewModel(
@@ -142,6 +169,37 @@ private fun Agenda(ordenes: ServicioOrdenes, ejecucion: ServicioEjecucion, ubica
             alReintentar = modelo::cargar,
             alSalir = alSalir,
             indicador = indicador,
+        )
+    }
+}
+
+/** Pide permiso para mostrar avisos (Android 13+), una sola vez y explicando para qué. */
+@Composable
+private fun PedirPermisoDeAvisos() {
+    if (android.os.Build.VERSION.SDK_INT < 33) return
+    val contexto = androidx.compose.ui.platform.LocalContext.current
+    val preferencias = remember { contexto.getSharedPreferences("avisos", android.content.Context.MODE_PRIVATE) }
+    var explicar by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    val lanzador = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        val concedido = androidx.core.content.ContextCompat.checkSelfPermission(contexto, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!concedido && !preferencias.getBoolean("pedido", false)) explicar = true
+    }
+    if (explicar) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { explicar = false },
+            title = { androidx.compose.material3.Text("¿Te avisamos de tus órdenes?") },
+            text = { androidx.compose.material3.Text("Te enviaremos una notificación cuando te asignen, cambien o cancelen una orden, aunque la app esté cerrada. Puedes cambiarlo cuando quieras en los ajustes del teléfono.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    explicar = false
+                    preferencias.edit().putBoolean("pedido", true).apply()
+                    lanzador.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                }) { androidx.compose.material3.Text("Sí, avisarme") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { explicar = false; preferencias.edit().putBoolean("pedido", true).apply() }) { androidx.compose.material3.Text("Ahora no") }
+            },
         )
     }
 }

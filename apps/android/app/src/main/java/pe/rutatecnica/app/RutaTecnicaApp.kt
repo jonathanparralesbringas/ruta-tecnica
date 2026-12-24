@@ -12,7 +12,9 @@ import pe.rutatecnica.app.ordenes.AlmacenLocal
 import pe.rutatecnica.app.ordenes.AlmacenSqlite
 import pe.rutatecnica.app.ordenes.ArchivosAndroid
 import pe.rutatecnica.app.ordenes.MonitorRed
+import pe.rutatecnica.app.ordenes.NotificadorAndroid
 import pe.rutatecnica.app.ordenes.ProcesadorCola
+import pe.rutatecnica.app.ordenes.ServicioAvisos
 import pe.rutatecnica.app.ordenes.ServicioCola
 import pe.rutatecnica.app.ordenes.Sincronizacion
 import pe.rutatecnica.app.ordenes.SincronizarWorker
@@ -54,10 +56,16 @@ class RutaTecnicaApp : Application() {
         )
     }
 
+    /** Convierte los avisos del servidor en notificaciones del teléfono. */
+    val servicioAvisos: ServicioAvisos by lazy { ServicioAvisos(servicioAuth::tokenValido, apiEjecucion, NotificadorAndroid(this)) }
+
     /** Envía la cola y baja lo nuevo; lo usa WorkManager. */
     val sincronizacion: Sincronizacion by lazy {
         Sincronizacion(
-            procesador = ProcesadorCola(servicioAuth::tokenValido, apiEjecucion, baseLocal, ArchivosAndroid(this)),
+            procesador = ProcesadorCola(
+                servicioAuth::tokenValido, apiEjecucion, baseLocal, ArchivosAndroid(this),
+                nombreDe = { id -> baseLocal.orden(id)?.let { "#${it.numero}" } },
+            ),
             sincronizador = sincronizador,
             cola = servicioCola,
             usuario = { almacenSesion.leer()?.userId },

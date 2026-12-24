@@ -23,6 +23,8 @@ import {
   type RepositorioDatos,
   type ResultadoPaso,
   type Sitio,
+  type Tablero,
+  type TipoAviso,
   type TipoServicio,
   type Usuario,
 } from './tipos';
@@ -177,6 +179,7 @@ export const aEvento = (f: Fila): EventoOrden => {
     fueraDeRango: typeof d.fuera_de_rango === 'boolean' ? d.fuera_de_rango : null,
     sinUbicacion: d.sin_ubicacion === true,
     ubicacion: s(d.ubicacion),
+    ocurrioEn: s(d.ocurrio_en),
   };
 };
 
@@ -464,7 +467,7 @@ export function crearRepositorioSupabase(
       const fila = data as unknown as Fila;
       const sitio = (fila.sitios ?? {}) as Fila;
       const eventos = Array.isArray(fila.eventos_orden) ? (fila.eventos_orden as Fila[]) : [];
-      const [pasos, materiales, evidencias] = await Promise.all([
+      const [pasos, materiales, evidencias, incidentes] = await Promise.all([
         cliente
           .from('orden_pasos')
           .select('id, orden, descripcion, obligatorio, resultado, observacion')
@@ -482,8 +485,16 @@ export function crearRepositorioSupabase(
           )
           .eq('orden_id', id)
           .order('tomada_en'),
+        cliente
+          .from('incidentes')
+          .select(
+            'id, motivo, creado_en, resuelto_en, creador:perfiles!creado_por(nombre_completo), resolutor:perfiles!resuelto_por(nombre_completo)',
+          )
+          .eq('orden_id', id)
+          .order('creado_en'),
       ]);
-      for (const r of [pasos, materiales, evidencias]) if (r.error) throw traducirError(r.error);
+      for (const r of [pasos, materiales, evidencias, incidentes])
+        if (r.error) throw traducirError(r.error);
       const filasEv = (evidencias.data ?? []) as unknown as Fila[];
       const urls = await direcciones(
         cliente,
@@ -500,6 +511,66 @@ export function crearRepositorioSupabase(
         evidencias: filasEv
           .map((f) => aEvidencia(f, urls))
           .filter((e): e is EvidenciaOrden => e !== null),
+        incidentes: ((incidentes.data ?? []) as unknown as Fila[]).map((f) => ({
+          id: String(f.id),
+          motivo: String(f.motivo),
+          creadoPorNombre: nombreDe(f.creador),
+          creadoEn: String(f.creado_en),
+          resueltoEn: s(f.resuelto_en),
+          resueltoPorNombre: nombreDe(f.resolutor),
+        })),
+      };
+    },
+    async resolverIncidente(id) {
+      const { error } = await cliente
+        .from('incidentes')
+        .update({ resuelto_en: new Date().toISOString() })
+        .eq('id', id);
+      if (error) throw traducirError(error);
+    },
+    async listarAvisos() {
+      const { data, error } = await cliente
+        .from('notificaciones')
+        .select('id, tipo, orden_id, titulo, cuerpo, creada_en, leida_en')
+        .order('creada_en', { ascending: false })
+        .limit(50);
+      if (error) throw traducirError(error);
+      return ((data ?? []) as unknown as Fila[]).map((f) => ({
+        id: String(f.id),
+        tipo: String(f.tipo) as TipoAviso,
+        ordenId: s(f.orden_id),
+        titulo: String(f.titulo),
+        cuerpo: String(f.cuerpo),
+        creadaEn: String(f.creada_en),
+        leida: f.leida_en != null,
+      }));
+    },
+    async marcarAvisosLeidos(ids) {
+      let consulta = cliente.from('notificaciones').update({ leida_en: new Date().toISOString() });
+      consulta = ids ? consulta.in('id', ids) : consulta.is('leida_en', null);
+      const { error } = await consulta;
+      if (error) throw traducirError(error);
+    },
+    async tablero(rango) {
+      const { data, error } = await cliente.rpc('tablero', {
+        p_desde: rango.desde,
+        p_hasta: rango.hasta,
+      });
+      if (error) throw traducirError(error);
+      const t = (data ?? {}) as Fila;
+      const porTecnico = Array.isArray(t.por_tecnico) ? (t.por_tecnico as Fila[]) : [];
+      return {
+        total: Number(t.total ?? 0),
+        porEstado: (t.por_estado ?? {}) as Tablero['porEstado'],
+        completadas: Number(t.completadas ?? 0),
+        aTiempo: Number(t.a_tiempo ?? 0),
+        minutosPromedio: num(t.minutos_promedio),
+        porTecnico: porTecnico.map((x) => ({
+          tecnicoId: String(x.tecnico_id),
+          nombre: s(x.nombre) ?? 'Sin nombre',
+          total: Number(x.total),
+          completadas: Number(x.completadas),
+        })),
       };
     },
     async asignarOrden(id, tecnicoId) {

@@ -76,7 +76,7 @@ class ApiEjecucionHttp(
         @SerialName("tomada_en") val tomadaEn: String,
     )
 
-    override suspend fun cambiarEstado(accessToken: String, ordenId: String, nuevo: EstadoOrden, ubicacion: Ubicacion?, motivo: MotivoSinUbicacion?) {
+    override suspend fun cambiarEstado(accessToken: String, ordenId: String, nuevo: EstadoOrden, ubicacion: Ubicacion?, motivo: MotivoSinUbicacion?, ocurrioEn: java.time.Instant?) {
         // `x-origen` queda en la bitácora: así se sabe que el cambio salió de la app y no del panel.
         // La ubicación va en cabeceras (no es una columna de la orden): el servidor la compara con el sitio.
         val extra = buildMap {
@@ -84,8 +84,43 @@ class ApiEjecucionHttp(
                 put("x-latitud", "%.6f".format(Locale.ROOT, ubicacion.latitud))
                 put("x-longitud", "%.6f".format(Locale.ROOT, ubicacion.longitud))
             } else if (motivo != null) put("x-ubicacion", motivo.clave)
+            if (ocurrioEn != null) put("x-ocurrio-en", ocurrioEn.toString())
         }
         modificar(accessToken, "ordenes", "id=eq.$ordenId", buildJsonObject { put("estado", nuevo.clave) }, origen = true, extra = extra)
+    }
+
+    @Serializable
+    private data class FilaAviso(
+        val id: String,
+        val tipo: String,
+        @SerialName("orden_id") val ordenId: String? = null,
+        val titulo: String,
+        val cuerpo: String,
+    )
+
+    override suspend fun reportarIncidente(accessToken: String, ordenId: String, id: String, motivo: String) {
+        val cuerpo = buildJsonObject {
+            put("id", id)
+            put("orden_id", ordenId)
+            put("motivo", motivo)
+        }
+        try {
+            insertar<JsonObject>(accessToken, "incidentes", cuerpo.toString().toRequestBody(tipoJson), "id")
+        } catch (e: ErrorApi) {
+            if (e.codigoHttp != 409) throw e // 409: ese incidente ya llegó en un envío anterior
+        }
+    }
+
+    override suspend fun avisosSinLeer(accessToken: String): List<AvisoApp> =
+        leer<FilaAviso>(accessToken, "notificaciones", "select" to "id,tipo,orden_id,titulo,cuerpo", "leida_en" to "is.null", "order" to "creada_en.asc", "limit" to "20")
+            .map { AvisoApp(it.id, it.tipo, it.ordenId, it.titulo, it.cuerpo) }
+
+    override suspend fun marcarAvisosLeidos(accessToken: String, ids: List<String>) {
+        if (ids.isEmpty()) return
+        val url = "$base/rest/v1/notificaciones".toHttpUrl().newBuilder().addQueryParameter("id", "in.(${ids.joinToString(",")})").build()
+        val pedido = Request.Builder().url(url).headers(cabeceras(accessToken))
+            .patch(buildJsonObject { put("leida_en", java.time.Instant.now().toString()) }.toString().toRequestBody(tipoJson)).build()
+        ejecutar(pedido) { }
     }
 
     override suspend fun pasos(accessToken: String, ordenId: String): List<PasoOrden> =

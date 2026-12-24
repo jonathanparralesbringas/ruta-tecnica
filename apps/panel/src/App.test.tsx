@@ -334,3 +334,41 @@ describe('Panel · evidencias de una orden (modo ejemplo)', () => {
     expect(screen.queryByRole('heading', { name: 'Trabajo en campo' })).not.toBeInTheDocument();
   });
 });
+
+describe('Panel · tablero, avisos e incidentes', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    window.location.hash = '';
+  });
+
+  it('el tablero muestra los indicadores y avisa si el rango está al revés', async () => {
+    window.location.hash = '#/tablero';
+    await entrarComo('supervisor');
+    expect(await screen.findByRole('heading', { name: 'Tablero' })).toBeInTheDocument();
+    expect(await screen.findByLabelText('Indicadores')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Órdenes por estado' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Órdenes por técnico' })).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText('Desde'));
+    await userEvent.type(screen.getByLabelText('Desde'), '2099-01-01');
+    expect(await screen.findByText(/debe ser anterior o igual/)).toBeInTheDocument();
+  });
+
+  it('la campana cuenta los avisos sin leer, abre la orden y se vacía al marcarlos', async () => {
+    await entrarComo('supervisor');
+    const campana = await screen.findByRole('button', { name: /Avisos: \d+ sin leer/ });
+    await userEvent.click(campana);
+    expect(await screen.findByText('Orden #3 completada')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Marcar todos como leídos' }));
+    expect(await screen.findByRole('button', { name: 'Avisos: nada nuevo' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Orden #3 completada/ }));
+    expect(await screen.findByRole('heading', { name: 'Incidentes' })).toBeInTheDocument();
+  });
+
+  it('un incidente atendido se ve como tal', async () => {
+    irA('#/ordenes/o3');
+    await entrarComo('supervisor');
+    const lista = await screen.findByRole('list', { name: 'Incidentes' });
+    expect(within(lista).getByText(/tablero estaba bajo llave/)).toBeInTheDocument();
+    expect(within(lista).getByText('Atendido')).toBeInTheDocument();
+  });
+});

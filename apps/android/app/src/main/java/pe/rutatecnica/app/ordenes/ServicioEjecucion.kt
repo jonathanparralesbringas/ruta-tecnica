@@ -23,6 +23,8 @@ sealed interface Resultado<out T> {
 }
 
 object MensajesEjecucion {
+    const val INCIDENTE_CORTO = "Cuenta qué pasó (al menos 3 letras)."
+    const val INCIDENTE_LARGO = "El incidente es muy largo (máximo 500 letras)."
     const val RED = "No hay conexión. Esto se guarda con internet; inténtalo de nuevo."
     const val SESION = "Tu sesión caducó. Vuelve a iniciar sesión."
     const val DESCONOCIDO = "No pudimos guardar. Inténtalo de nuevo."
@@ -165,6 +167,15 @@ class ServicioEjecucion(
         return escribir(Operacion.MarcarPaso(ordenId, paso.id, resultado, guardada), paso.copy(resultado = resultado, observacion = guardada)) {
             api.marcarPaso(it, paso.id, resultado, guardada)
         }
+    }
+
+    /** Avisa al supervisor de un problema en la orden; sin internet queda en el teléfono y se envía solo. */
+    suspend fun reportarIncidente(ordenId: String, motivo: String): Resultado<Unit> {
+        val limpio = motivo.trim()
+        if (limpio.length < Ejecucion.MIN_INCIDENTE) return Resultado.Error(MensajesEjecucion.INCIDENTE_CORTO)
+        if (limpio.length > Ejecucion.MAX_INCIDENTE) return Resultado.Error(MensajesEjecucion.INCIDENTE_LARGO)
+        val id = nuevoId()
+        return escribir(Operacion.ReportarIncidente(ordenId, id, limpio), Unit) { api.reportarIncidente(it, ordenId, id, limpio) }
     }
 
     suspend fun guardarNotas(ordenId: String, notas: String): Resultado<String?> {

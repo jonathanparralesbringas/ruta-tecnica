@@ -150,6 +150,46 @@ internal fun tienePermisoUbicacion(contexto: android.content.Context): Boolean =
 
 @Composable
 fun SeccionesEjecucion(orden: OrdenAgenda, modelo: ModeloDetalle, estado: EstadoDetalle) {
+    SeccionesDeCampo(orden, modelo, estado)
+    if (orden.estado == EstadoOrden.ASIGNADA || orden.estado == EstadoOrden.EN_CAMINO || orden.estado == EstadoOrden.EN_EJECUCION) {
+        ReportarProblema(estado, modelo)
+    }
+}
+
+/** Para avisar al supervisor de algo que impide o complica el trabajo; queda en la orden y le llega un aviso. */
+@Composable
+private fun ReportarProblema(estado: EstadoDetalle, modelo: ModeloDetalle) {
+    var abierto by rememberSaveable { mutableStateOf(false) }
+    var texto by rememberSaveable { mutableStateOf("") }
+    Tarjeta {
+        Titulo("¿Hay un problema?")
+        Spacer(Modifier.height(Espacio.e2))
+        Text(
+            "Si no puedes entrar, falta algo o hay un riesgo, avisa al supervisor. Funciona sin internet: se envía solo.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(Espacio.e3))
+        BotonSecundario("Reportar un problema", onClick = { abierto = true }, habilitado = !estado.ocupado)
+    }
+    if (abierto) {
+        AlertDialog(
+            onDismissRequest = { abierto = false },
+            title = { Text("Reportar un problema") },
+            text = { Campo(valor = texto, alCambiar = { texto = it.take(Ejecucion.MAX_INCIDENTE) }, etiqueta = "Qué pasó", lineas = 4) },
+            confirmButton = {
+                TextButton(
+                    onClick = { modelo.reportarIncidente(texto) { abierto = false; texto = "" } },
+                    enabled = texto.trim().length >= Ejecucion.MIN_INCIDENTE && !estado.ocupado,
+                ) { Text("Enviar aviso") }
+            },
+            dismissButton = { TextButton(onClick = { abierto = false }) { Text("Cancelar") } },
+        )
+    }
+}
+
+@Composable
+private fun SeccionesDeCampo(orden: OrdenAgenda, modelo: ModeloDetalle, estado: EstadoDetalle) {
     val activa = Ejecucion.puedeRegistrar(orden.estado)
     if (!activa && estado.pasos.isEmpty() && estado.materiales.isEmpty() && estado.fotos.isEmpty() && orden.notasTecnico.isNullOrBlank() && estado.firma == null && estado.motivoSinFirmaGuardado.isBlank()) {
         if (orden.estado.ordinal in 1..2) {

@@ -153,6 +153,8 @@ export interface EventoOrden {
   sinUbicacion: boolean;
   /** Por qué no hubo ubicación: `denegada`, `no_disponible`… */
   ubicacion: string | null;
+  /** Hora real del cambio, cuando el técnico lo hizo sin conexión y se envió después. */
+  ocurrioEn: string | null;
 }
 
 export type ResultadoPaso = 'pendiente' | 'hecho' | 'no_aplica' | 'con_observacion';
@@ -199,6 +201,53 @@ export interface EvidenciaOrden {
   urlDescarga: string;
 }
 
+/** Un problema que el técnico reportó en su orden (falta de acceso, repuesto, riesgo…). */
+export interface IncidenteOrden {
+  id: string;
+  motivo: string;
+  creadoPorNombre: string | null;
+  creadoEn: string;
+  resueltoEn: string | null;
+  resueltoPorNombre: string | null;
+}
+
+export type TipoAviso =
+  'orden_asignada' | 'orden_reasignada' | 'orden_cancelada' | 'orden_completada' | 'incidente';
+/** Un aviso para quien inició sesión (orden completada, incidente…). */
+export interface AvisoUsuario {
+  id: string;
+  tipo: TipoAviso;
+  ordenId: string | null;
+  /** Número de la orden, para el enlace; se saca del título. */
+  titulo: string;
+  cuerpo: string;
+  creadaEn: string;
+  leida: boolean;
+}
+
+export interface RangoTablero {
+  /** AAAA-MM-DD, inclusive. */
+  desde: string;
+  hasta: string;
+}
+export interface IndicadorTecnico {
+  tecnicoId: string;
+  nombre: string;
+  total: number;
+  completadas: number;
+}
+/** Indicadores de las órdenes programadas en un rango de fechas. */
+export interface Tablero {
+  total: number;
+  porEstado: Partial<Record<EstadoOrden, number>>;
+  completadas: number;
+  /** Completadas el día programado o antes. */
+  aTiempo: number;
+  /** De que se pone en ejecución a que se completa; `null` si no hay completadas. */
+  minutosPromedio: number | null;
+  porTecnico: IndicadorTecnico[];
+}
+
 export interface DetalleOrden extends Orden {
   sitioDireccion: string;
   eventos: EventoOrden[];
@@ -207,6 +256,7 @@ export interface DetalleOrden extends Orden {
   pasos: PasoOrden[];
   materiales: MaterialOrden[];
   evidencias: EvidenciaOrden[];
+  incidentes: IncidenteOrden[];
 }
 
 export interface Usuario {
@@ -259,6 +309,15 @@ export interface RepositorioDatos {
   /** `null` deja la orden sin técnico (vuelve a «pendiente»). */
   asignarOrden(id: string, tecnicoId: string | null): Promise<void>;
   cancelarOrden(id: string, motivo: string): Promise<void>;
+  /** Marca un incidente como atendido. */
+  resolverIncidente(id: string): Promise<void>;
+
+  /** Los avisos de quien inició sesión, los más nuevos primero. */
+  listarAvisos(): Promise<AvisoUsuario[]>;
+  /** Sin `ids` marca todos como leídos. */
+  marcarAvisosLeidos(ids?: string[]): Promise<void>;
+
+  tablero(rango: RangoTablero): Promise<Tablero>;
 
   listarUsuarios(): Promise<Usuario[]>;
   crearUsuario(datos: DatosUsuario): Promise<UsuarioCreado>;

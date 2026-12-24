@@ -19,6 +19,7 @@ const evento = (e: Partial<EventoOrden>): EventoOrden => ({
   fueraDeRango: null,
   sinUbicacion: false,
   ubicacion: null,
+  ocurrioEn: null,
   ...e,
 });
 

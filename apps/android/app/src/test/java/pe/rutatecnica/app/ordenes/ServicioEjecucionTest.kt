@@ -25,10 +25,17 @@ internal class EjecucionFalsa : ApiEjecucion {
     var token: String? = null
     var firma: Firma? = null
     val lugares = mutableListOf<String>()
+    val horas = mutableListOf<Instant?>()
+    val incidentes = mutableListOf<String>()
+    var avisos = listOf<pe.rutatecnica.app.red.AvisoApp>()
+    val leidos = mutableListOf<String>()
+    /** Cuál es el estado del servidor por orden; `null` en el mapa = no se ve (otro técnico). */
+    val estadosPorOrden = mutableMapOf<String, EstadoOrden?>()
 
     private fun registrar(t: String, texto: String) { token = t; llamadas += texto; error?.let { throw it } }
 
-    override suspend fun cambiarEstado(accessToken: String, ordenId: String, nuevo: EstadoOrden, ubicacion: Ubicacion?, motivo: MotivoSinUbicacion?) {
+    override suspend fun cambiarEstado(accessToken: String, ordenId: String, nuevo: EstadoOrden, ubicacion: Ubicacion?, motivo: MotivoSinUbicacion?, ocurrioEn: Instant?) {
+        horas += ocurrioEn
         lugares += "${nuevo.clave}:${ubicacion?.latitud}:${motivo?.clave}"
         registrar(accessToken, "estado:$ordenId:${nuevo.clave}")
     }
@@ -37,8 +44,12 @@ internal class EjecucionFalsa : ApiEjecucion {
         registrar(accessToken, "subirfirma:$firmante:${png.size}")
         return Firma("fi1", firmante, "$empresaId/$ordenId/firma.png", Instant.EPOCH)
     }
-    var estadoServidor: EstadoOrden? = null
-    override suspend fun estado(accessToken: String, ordenId: String): EstadoOrden? { registrar(accessToken, "estadoserv"); return estadoServidor }
+    var estadoServidor: EstadoOrden? = EstadoOrden.EN_EJECUCION
+    var consultasEstado = 0
+    override suspend fun estado(accessToken: String, ordenId: String): EstadoOrden? { token = accessToken; error?.let { throw it }; consultasEstado++; return if (estadosPorOrden.containsKey(ordenId)) estadosPorOrden[ordenId] else estadoServidor }
+    override suspend fun reportarIncidente(accessToken: String, ordenId: String, id: String, motivo: String) = registrar(accessToken, "incidente:$ordenId:$id:$motivo").also { incidentes += motivo }
+    override suspend fun avisosSinLeer(accessToken: String): List<pe.rutatecnica.app.red.AvisoApp> { registrar(accessToken, "avisos"); return avisos }
+    override suspend fun marcarAvisosLeidos(accessToken: String, ids: List<String>) { registrar(accessToken, "leidos:${ids.size}"); leidos += ids }
     override suspend fun guardarMotivoSinFirma(accessToken: String, ordenId: String, motivo: String?) = registrar(accessToken, "motivofirma:$motivo")
     override suspend fun pasos(accessToken: String, ordenId: String): List<PasoOrden> { registrar(accessToken, "pasos"); return pasos }
     override suspend fun marcarPaso(accessToken: String, pasoId: String, resultado: ResultadoPaso, observacion: String?) = registrar(accessToken, "paso:$pasoId:${resultado.clave}:$observacion")

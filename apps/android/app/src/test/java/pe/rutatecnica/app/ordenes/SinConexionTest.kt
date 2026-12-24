@@ -47,6 +47,7 @@ internal class AlmacenEnMemoria : AlmacenLocal {
     }
     override suspend fun ventana() = ventana
     override suspend fun actualizarOrdenes(ordenes: List<OrdenAgenda>) { ordenes.forEach { filas[it.id] = it } }
+    override suspend fun orden(ordenId: String) = filas[ordenId]
     override suspend fun detalle(ordenId: String) = detalles[ordenId]
     override suspend fun guardarDetalle(ordenId: String, detalle: DetalleLocal) { detalles[ordenId] = detalle }
     override suspend fun borrarTodo() { filas.clear(); detalles.clear(); ventana = null }

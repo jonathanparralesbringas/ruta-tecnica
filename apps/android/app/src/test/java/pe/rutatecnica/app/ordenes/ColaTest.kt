@@ -365,3 +365,162 @@ class ColaTest {
 
 /** Una API que reenvía todo a [base]; las pruebas sobrescriben lo que quieren cambiar. */
 internal open class ApiEjecucionDelegada(private val base: EjecucionFalsa) : pe.rutatecnica.app.red.ApiEjecucion by base
+
+/** Sprint 8: órdenes que cambian sin conexión, incidentes, hora real y avisos. */
+@OptIn(ExperimentalCoroutinesApi::class)
+class ConflictosYAvisosTest {
+    private val api = EjecucionFalsa()
+    private val cola = ColaEnMemoria()
+    private val archivos = ArchivosEnMemoria()
+    private val ahora = Instant.parse("2027-01-04T15:00:00Z")
+    private var disparos = 0
+    private var ids = 0
+    private val servicioCola = ServicioCola(cola, archivos, { "u1" }, { disparos++ })
+    private val servicio = ServicioEjecucion({ "t" }, api, null, servicioCola, { "id${++ids}" }, { ahora })
+    private val procesador = ProcesadorCola({ "t" }, api, cola, archivos, { ahora }, { id -> "#" + id.removePrefix("o") })
+
+    @Before fun antes() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After fun despues() = Dispatchers.resetMain()
+
+    private suspend fun trabajoSinConexion(ordenId: String) {
+        api.error = ErrorApi(TipoErrorApi.RED)
+        servicio.guardarNotas(ordenId, "nota de $ordenId")
+        servicio.subirFoto(ordenId, "e1", "u1", EtiquetaFoto.ANTES, byteArrayOf(1, 2), 0)
+        servicio.subirFirma(ordenId, "e1", "u1", "Rosa", byteArrayOf(9))
+        api.error = null
+        api.llamadas.clear()
+    }
+
+    @Test fun `si la orden fue cancelada no se envia nada y el trabajo queda guardado con un aviso claro`() = runTest {
+        trabajoSinConexion("o1")
+        api.estadosPorOrden["o1"] = EstadoOrden.CANCELADA
+        val r = procesador.procesar("u1")
+        assertEquals(0, r.enviadas)
+        assertEquals(listOf(ConflictoOrden("o1", r.conflictos.single().motivo)), r.conflictos)
+        assertTrue(r.conflictos.single().motivo.startsWith("La orden #1 fue cancelada"))
+        assertEquals(3, r.fallidas)
+        assertTrue(api.llamadas.none { it.startsWith("notas") || it.startsWith("foto") || it.startsWith("subirfirma") })
+        // las fotos y la firma siguen en el teléfono hasta que el técnico decida
+        assertEquals(2, archivos.guardados.size)
+    }
+
+    @Test fun `si la orden paso a otro tecnico tampoco se envia y lo dice`() = runTest {
+        trabajoSinConexion("o2")
+        api.estadosPorOrden["o2"] = null
+        val r = procesador.procesar("u1")
+        assertTrue(r.conflictos.single().motivo.contains("pasó a otro técnico"))
+        assertEquals(3, r.fallidas)
+    }
+
+    @Test fun `un conflicto en una orden no frena a las demas`() = runTest {
+        trabajoSinConexion("o1")
+        api.error = ErrorApi(TipoErrorApi.RED)
+        servicio.guardarNotas("o2", "buena")
+        api.error = null
+        api.estadosPorOrden["o1"] = EstadoOrden.CANCELADA
+        api.estadosPorOrden["o2"] = EstadoOrden.EN_EJECUCION
+        val r = procesador.procesar("u1")
+        assertEquals(1, r.enviadas)
+        assertEquals(1, r.conflictos.size)
+        assertTrue(api.llamadas.contains("notas:buena"))
+    }
+
+    @Test fun `una orden normal no genera conflicto y se consulta una sola vez por pasada`() = runTest {
+        trabajoSinConexion("o1")
+        api.estadosPorOrden["o1"] = EstadoOrden.EN_EJECUCION
+        api.consultasEstado = 0
+        val r = procesador.procesar("u1")
+        assertTrue(r.conflictos.isEmpty())
+        assertEquals(3, r.enviadas)
+        assertEquals(1, api.consultasEstado)
+    }
+
+    @Test fun `sin internet la revision de conflicto corta la pasada sin marcar nada`() = runTest {
+        trabajoSinConexion("o1")
+        api.error = ErrorApi(TipoErrorApi.RED)
+        val r = procesador.procesar("u1")
+        assertTrue(r.sinConexion)
+        assertTrue(r.conflictos.isEmpty())
+        assertEquals(0, r.fallidas)
+    }
+
+    @Test fun `descartar un conflicto borra tambien sus archivos`() = runTest {
+        trabajoSinConexion("o1")
+        api.estadosPorOrden["o1"] = EstadoOrden.CANCELADA
+        procesador.procesar("u1")
+        servicioCola.pendientes().forEach { servicioCola.descartar(it) }
+        assertTrue(cola.filas.isEmpty())
+        assertTrue(archivos.guardados.isEmpty())
+    }
+
+    // ------------------------------------------------------------- incidentes
+    @Test fun `un incidente con internet se envia directo con su id`() = runTest {
+        val r = servicio.reportarIncidente("o1", "  No hay acceso al tablero  ") as Resultado.Ok
+        assertEquals(false, r.pendiente)
+        assertEquals(listOf("incidente:o1:id1:No hay acceso al tablero"), api.llamadas)
+    }
+
+    @Test fun `un incidente sin internet queda en la cola y se envia despues una sola vez`() = runTest {
+        api.error = ErrorApi(TipoErrorApi.RED)
+        assertTrue((servicio.reportarIncidente("o1", "Falta repuesto") as Resultado.Ok).pendiente)
+        api.error = null
+        api.estadosPorOrden["o1"] = EstadoOrden.EN_EJECUCION
+        procesador.procesar("u1")
+        procesador.procesar("u1")
+        assertEquals(listOf("Falta repuesto"), api.incidentes)
+    }
+
+    @Test fun `un incidente corto o muy largo se rechaza sin llamar al servidor`() = runTest {
+        assertEquals(MensajesEjecucion.INCIDENTE_CORTO, (servicio.reportarIncidente("o1", " a ") as Resultado.Error).mensaje)
+        assertEquals(MensajesEjecucion.INCIDENTE_LARGO, (servicio.reportarIncidente("o1", "x".repeat(501)) as Resultado.Error).mensaje)
+        assertTrue(api.llamadas.isEmpty())
+    }
+
+    // ------------------------------------------------------------- hora real
+    @Test fun `el cambio de estado enviado desde la cola lleva la hora en que se hizo`() = runTest {
+        api.error = ErrorApi(TipoErrorApi.RED)
+        servicio.avanzar(orden("o1", 1, "2027-01-04T15:00:00Z", EstadoOrden.ASIGNADA), emptyList())
+        api.error = null
+        api.estadosPorOrden["o1"] = EstadoOrden.ASIGNADA
+        procesador.procesar("u1")
+        assertEquals(listOf<Instant?>(ahora), api.horas.takeLast(1))
+    }
+
+    // ------------------------------------------------------------- avisos al técnico
+    private class Notificaciones(var activas: Boolean = true) : Notificador {
+        val mostrados = mutableListOf<String>()
+        override fun mostrar(aviso: pe.rutatecnica.app.red.AvisoApp): Boolean { if (activas) mostrados += aviso.titulo; return activas }
+    }
+    private fun aviso(n: Int) = pe.rutatecnica.app.red.AvisoApp("a$n", "orden_asignada", "o$n", "Nueva orden #$n", "Te asignaron la orden #$n.")
+
+    @Test fun `los avisos nuevos se muestran y se marcan como leidos`() = runTest {
+        api.avisos = listOf(aviso(1), aviso(2))
+        val n = Notificaciones()
+        assertEquals(2, ServicioAvisos({ "t" }, api, n).revisar())
+        assertEquals(listOf("Nueva orden #1", "Nueva orden #2"), n.mostrados)
+        assertEquals(listOf("a1", "a2"), api.leidos)
+    }
+
+    @Test fun `si las notificaciones estan apagadas los avisos quedan sin leer`() = runTest {
+        api.avisos = listOf(aviso(1))
+        val n = Notificaciones(activas = false)
+        assertEquals(0, ServicioAvisos({ "t" }, api, n).revisar())
+        assertTrue(api.leidos.isEmpty())
+    }
+
+    @Test fun `si llegan muchos de golpe solo se muestran los ultimos pero todos quedan leidos`() = runTest {
+        api.avisos = (1..9).map(::aviso)
+        val n = Notificaciones()
+        assertEquals(ServicioAvisos.MAX_POR_PASADA, ServicioAvisos({ "t" }, api, n).revisar())
+        assertEquals("Nueva orden #9", n.mostrados.last())
+        assertEquals(9, api.leidos.size)
+    }
+
+    @Test fun `sin internet no se muestra ni se marca nada`() = runTest {
+        api.error = ErrorApi(TipoErrorApi.RED)
+        val n = Notificaciones()
+        assertEquals(0, ServicioAvisos({ "t" }, api, n).revisar())
+        assertTrue(n.mostrados.isEmpty())
+    }
+}

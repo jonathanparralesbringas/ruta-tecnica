@@ -172,6 +172,7 @@ export function OrdenDetalle({ repo, id }: { repo: RepositorioDatos; id: string 
                 </Card>
               ) : null}
 
+              <Incidentes orden={o} repo={repo} alCambiar={orden.recargar} />
               <Cierre orden={o} />
 
               <Encabezado titulo="Historial" />
@@ -193,6 +194,12 @@ export function OrdenDetalle({ repo, id }: { repo: RepositorioDatos; id: string 
                           {describirUbicacion(e)!.texto}
                         </span>
                       ) : null}
+                      {e.ocurrioEn ? (
+                        <span className="rt-fila__detalle">
+                          Hecho sin conexión el {formatearFecha(e.ocurrioEn)}; llegó al servidor
+                          después
+                        </span>
+                      ) : null}
                       <span className="rt-fila__detalle">
                         {formatearFecha(e.creadoEn)} · {e.usuarioNombre ?? 'Sistema'}
                         {describirOrigen(e.origen) ? ` · ${describirOrigen(e.origen)}` : ''}
@@ -206,6 +213,63 @@ export function OrdenDetalle({ repo, id }: { repo: RepositorioDatos; id: string 
         }}
       </Estado>
     </section>
+  );
+}
+
+/** Problemas que el técnico reportó; el supervisor los marca como atendidos. */
+function Incidentes({
+  orden,
+  repo,
+  alCambiar,
+}: {
+  orden: DetalleOrden;
+  repo: RepositorioDatos;
+  alCambiar: () => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  if (orden.incidentes.length === 0) return null;
+  async function resolver(id: string) {
+    setError(null);
+    try {
+      await repo.resolverIncidente(id);
+      alCambiar();
+    } catch (e) {
+      setError(mensajeDe(e));
+    }
+  }
+  return (
+    <>
+      <Encabezado titulo="Incidentes" />
+      <Card>
+        {error ? (
+          <p role="alert" className="rt-historial__alerta">
+            {error}
+          </p>
+        ) : null}
+        <ul className="rt-lista" aria-label="Incidentes">
+          {orden.incidentes.map((i) => (
+            <li key={i.id} className="rt-fila">
+              <div className="rt-fila__texto">
+                <span className="rt-fila__titulo">{i.motivo}</span>
+                <span className="rt-fila__detalle">
+                  {formatearFecha(i.creadoEn)} · {i.creadoPorNombre ?? 'Técnico'}
+                  {i.resueltoEn
+                    ? ` · atendido ${formatearFecha(i.resueltoEn)}${i.resueltoPorNombre ? ` por ${i.resueltoPorNombre}` : ''}`
+                    : ''}
+                </span>
+              </div>
+              {i.resueltoEn ? (
+                <StatusTag tono="exito">Atendido</StatusTag>
+              ) : (
+                <Button variante="secundario" onClick={() => void resolver(i.id)}>
+                  Marcar atendido
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </>
   );
 }
 

@@ -92,6 +92,12 @@ class AlmacenSqlite(contexto: Context, nombre: String = "ruta_tecnica.db") : Alm
         }
     }
 
+    override suspend fun orden(ordenId: String): OrdenAgenda? = withContext(Dispatchers.IO) {
+        ayudante.readableDatabase.query("ordenes", arrayOf("json"), "id = ?", arrayOf(ordenId), null, null, null).use { c ->
+            if (c.moveToFirst()) CodecLocal.decodificarOrden(c.getString(0)) else null
+        }
+    }
+
     override suspend fun detalle(ordenId: String): DetalleLocal? = withContext(Dispatchers.IO) {
         ayudante.readableDatabase.query("detalles", arrayOf("json"), "orden_id = ?", arrayOf(ordenId), null, null, null).use { c ->
             if (c.moveToFirst()) CodecLocal.decodificarDetalle(c.getString(0)) else null

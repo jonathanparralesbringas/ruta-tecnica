@@ -1,4 +1,4 @@
-# Arquitectura (Sprint 7)
+# Arquitectura (Sprint 8)
 
 ```
 apps/android (Kotlin + Compose) ──── REST (Auth + PostgREST) ───┐
@@ -61,8 +61,13 @@ apps/panel (React) ─► @ruta/core ─► supabase-js ────────
 46. **Reintentos con espera creciente.** Sin red la pasada se corta sin gastar intentos. Otros errores esperan 30 s, 60 s, 120 s… (tope 15 min) y tras 6 intentos la operación queda «fallida». Una regla rechazada queda fallida de inmediato y frena solo los cambios posteriores de esa orden; el técnico decide «Reintentar» o «Descartar» desde el panel del indicador. Sesión caducada: se detiene y todo queda en la cola.
 47. **WorkManager y red.** `SincronizarWorker` (trabajo único `sincronizar`, con restricción de red conectada y espera exponencial) envía la cola y luego renueva la copia; además corre cada ~15 min. `MonitorRed` actualiza el indicador y lanza el envío al volver la señal. Cerrar sesión con cambios pendientes pide confirmación, porque la cola se vacía solo en ese caso.
 48. **Lo pendiente se ve encima de lo leído.** La agenda y el detalle aplican las operaciones en cola sobre lo que llega del servidor o de la copia (`Superposicion`, idempotente), así el técnico nunca ve su trabajo «desaparecer» mientras no hay señal. Las fotos pendientes cuentan para el máximo de 10 y se muestran con «por subir».
-49. **Pendiente: hora real de los eventos.** El servidor registra la hora de llegada del cambio, no la del momento en que se hizo sin señal; la cola ya guarda `ocurrioEn` para corregirlo en el siguiente sprint junto con los avisos de conflicto.
+49. **Hora real de lo hecho sin conexión.** La app manda `x-ocurrio-en` al enviar un cambio de estado desde la cola; el disparador de bitácora la guarda como `ocurrio_en` solo si viene de un técnico, no es futura y tiene menos de 7 días (si no, se ignora y manda la hora del servidor). El panel lo muestra como «Hecho sin conexión el …; llegó al servidor después».
+50. **Avisos como datos, no como push.** Una tabla `notificaciones` (una fila por aviso y persona, solo lectura salvo `leida_en`) se llena con triggers `security definer`: asignar o reasignar o cancelar → técnico; completar o reportar un incidente → supervisores y admins; nadie recibe el aviso de lo que hizo él mismo. El panel la lee en su campana (cada 30 s); la app la lee con WorkManager (al volver la señal, al abrir la app y cada ~15 min) y la muestra como notificación del teléfono. Entrega instantánea con FCM queda como mejora: solo cambia el reparto, no el modelo, y exige crear un proyecto Firebase.
+51. **Conflictos: se avisa, no se pisa.** Antes de enviar lo pendiente de una orden, la app consulta su estado: si ya no la ve (pasó a otro técnico) o está cancelada, ninguna de sus operaciones se envía; todas quedan «fallidas» con un mensaje claro y las fotos y la firma siguen en el teléfono hasta que el técnico elija «Descartar». Otras órdenes no se frenan.
+52. **Incidentes.** Tabla `incidentes` (motivo 3–500 letras, id elegido por la app para no duplicar al reenviar) que el técnico crea mientras la orden no esté cerrada y solo el supervisor marca como atendida. Funciona sin conexión por la misma cola.
+53. **Tablero en la base de datos.** La función `tablero(desde, hasta)` corre con los permisos de quien pregunta y cuenta con la fecha de Lima: órdenes por estado, cumplimiento (completadas el día previsto o antes), tiempo promedio (de la primera vez en ejecución a completarse) y órdenes por técnico. Máximo un año. La demo calcula lo mismo en memoria.
 
 ## Pendiente por diseñar
 
-- Avisos de conflicto y hora real de los cambios hechos sin conexión (Sprint 8).
+- Entrega instantánea de avisos con Firebase Cloud Messaging.
+- Mapa de órdenes y técnicos (Sprint 9).

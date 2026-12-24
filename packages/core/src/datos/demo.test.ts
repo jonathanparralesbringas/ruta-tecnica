@@ -228,3 +228,46 @@ describe('repositorio de demostración · flujo de órdenes', () => {
     expect(o.observaciones).toBe('Llevar escalera');
   });
 });
+
+describe('avisos, incidentes y tablero de demostración', () => {
+  it('el supervisor ve avisos y los marca como leídos; el técnico no recibe los suyos aquí', async () => {
+    const r = crearRepositorioDemo(SUPERVISOR);
+    const antes = await r.listarAvisos();
+    expect(antes.some((a) => !a.leida)).toBe(true);
+    await r.marcarAvisosLeidos([antes.find((a) => !a.leida)!.id]);
+    expect((await r.listarAvisos()).filter((a) => !a.leida).length).toBe(
+      antes.filter((a) => !a.leida).length - 1,
+    );
+    await r.marcarAvisosLeidos();
+    expect((await r.listarAvisos()).every((a) => a.leida)).toBe(true);
+    expect(await crearRepositorioDemo(TECNICO).listarAvisos()).toEqual([]);
+  });
+
+  it('la orden completada trae su incidente, que el supervisor marca como atendido', async () => {
+    const r = crearRepositorioDemo(SUPERVISOR);
+    const d = await r.obtenerOrden('o3');
+    expect(d.incidentes).toHaveLength(1);
+    await expect(crearRepositorioDemo(TECNICO).resolverIncidente('i1')).rejects.toMatchObject({
+      codigo: 'permiso',
+    });
+    await r.resolverIncidente('i1');
+    expect((await r.obtenerOrden('o3')).incidentes[0]!.resueltoEn).not.toBeNull();
+    await expect(r.resolverIncidente('nada')).rejects.toBeInstanceOf(ErrorDatos);
+  });
+
+  it('el tablero cuenta lo mismo que la lista de órdenes y respeta el rango', async () => {
+    const r = crearRepositorioDemo(SUPERVISOR);
+    const todas = await r.buscarOrdenes({ pagina: 1, tamano: 100 });
+    const t = await r.tablero({ desde: '2000-01-01', hasta: '2100-01-01' });
+    expect(t.total).toBe(todas.total);
+    for (const o of todas.ordenes) expect(t.porEstado[o.estado]).toBeGreaterThan(0);
+    expect(Object.values(t.porEstado).reduce((a, b) => a + (b ?? 0), 0)).toBe(t.total);
+    expect(t.completadas).toBe(todas.ordenes.filter((o) => o.estado === 'completada').length);
+    expect(t.aTiempo).toBeLessThanOrEqual(t.completadas);
+    expect(t.minutosPromedio).toBeGreaterThan(0);
+    expect((await r.tablero({ desde: '2000-01-01', hasta: '2000-01-02' })).total).toBe(0);
+    await expect(r.tablero({ desde: '2027-02-01', hasta: '2027-01-01' })).rejects.toMatchObject({
+      codigo: 'validacion',
+    });
+  });
+});

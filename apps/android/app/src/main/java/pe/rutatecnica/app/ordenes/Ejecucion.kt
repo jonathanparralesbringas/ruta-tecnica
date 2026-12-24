@@ -10,6 +10,8 @@ data class AccionEstado(val destino: EstadoOrden, val texto: String)
 object Ejecucion {
     const val MAX_FOTOS = 10
     const val MAX_NOTAS = 4000
+    const val MIN_INCIDENTE = 3
+    const val MAX_INCIDENTE = 500
     const val MAX_MOTIVO = 500
 
     /** El siguiente paso del técnico, sin saltos: salir, llegar e iniciar, terminar. `null` si ya no hay. */

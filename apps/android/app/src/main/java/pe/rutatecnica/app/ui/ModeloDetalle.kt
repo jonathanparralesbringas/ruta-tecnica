@@ -212,6 +212,21 @@ class ModeloDetalle(
         }
     }
 
+    /** El técnico avisa de un problema (sin acceso, falta repuesto, riesgo…). Sin internet se envía después. */
+    fun reportarIncidente(motivo: String, alTerminar: () -> Unit = {}) {
+        if (_estado.value.ocupado) return
+        actualizar { copy(ocupado = true, error = null, aviso = null) }
+        viewModelScope.launch {
+            when (val r = servicio.reportarIncidente(ordenId, motivo)) {
+                is Resultado.Ok -> {
+                    actualizar { copy(ocupado = false, aviso = avisoPendiente("Avisamos al supervisor.", r.pendiente)) }
+                    alTerminar()
+                }
+                is Resultado.Error -> fallo(r)
+            }
+        }
+    }
+
     fun editarMotivoSinFirma(texto: String) = actualizar { copy(motivoSinFirma = texto, aviso = null) }
 
     fun guardarMotivoSinFirma() {

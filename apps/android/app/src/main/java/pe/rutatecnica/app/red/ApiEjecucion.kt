@@ -7,8 +7,12 @@ import pe.rutatecnica.app.datos.Foto
 import pe.rutatecnica.app.datos.Material
 import pe.rutatecnica.app.datos.PasoOrden
 import pe.rutatecnica.app.datos.ResultadoPaso
+import java.time.Instant
 import pe.rutatecnica.app.ordenes.MotivoSinUbicacion
 import pe.rutatecnica.app.ordenes.Ubicacion
+
+/** Un aviso del servidor para el técnico (le asignaron, reasignaron o cancelaron una orden). */
+data class AvisoApp(val id: String, val tipo: String, val ordenId: String?, val titulo: String, val cuerpo: String)
 
 /** Lo que el técnico hace en campo: avanzar la orden, marcar pasos, anotar y subir fotos. Lanza [ErrorApi]. */
 interface ApiEjecucion {
@@ -22,6 +26,8 @@ interface ApiEjecucion {
         nuevo: EstadoOrden,
         ubicacion: Ubicacion? = null,
         motivo: MotivoSinUbicacion? = null,
+        /** Cuándo lo hizo de verdad, si estuvo sin conexión; el servidor lo guarda en la bitácora. */
+        ocurrioEn: Instant? = null,
     )
     suspend fun pasos(accessToken: String, ordenId: String): List<PasoOrden>
     suspend fun marcarPaso(accessToken: String, pasoId: String, resultado: ResultadoPaso, observacion: String?)
@@ -56,4 +62,12 @@ interface ApiEjecucion {
     suspend fun estado(accessToken: String, ordenId: String): EstadoOrden?
 
     suspend fun guardarMotivoSinFirma(accessToken: String, ordenId: String, motivo: String?)
+
+    /** [id] lo elige quien llama: repetir el envío no crea un segundo incidente. */
+    suspend fun reportarIncidente(accessToken: String, ordenId: String, id: String, motivo: String)
+
+    /** Los avisos que el técnico todavía no leyó, del más viejo al más nuevo. */
+    suspend fun avisosSinLeer(accessToken: String): List<AvisoApp>
+
+    suspend fun marcarAvisosLeidos(accessToken: String, ids: List<String>)
 }
