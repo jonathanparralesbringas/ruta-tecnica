@@ -37,8 +37,12 @@ const estado = async (id: string) =>
       `select estado, tecnico_id from ordenes where id='${id}'`,
     )
   )[0]!;
-const cambiar = (quien: string, id: string, nuevo: string) =>
-  como(quien, () => db.exec(`update ordenes set estado='${nuevo}' where id='${id}'`));
+const cambiar = async (quien: string, id: string, nuevo: string) => {
+  // Completar exige firma o motivo: estas pruebas no son de la firma, así que ponen un motivo.
+  if (nuevo === 'completada')
+    await db.exec(`update ordenes set motivo_sin_firma='prueba' where id='${id}'`);
+  return como(quien, () => db.exec(`update ordenes set estado='${nuevo}' where id='${id}'`));
+};
 
 beforeAll(async () => {
   db = await crearBase();

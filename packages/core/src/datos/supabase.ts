@@ -11,12 +11,17 @@ import {
   type DatosUsuario,
   type DetalleOrden,
   type EstadoOrden,
+  type EtiquetaFoto,
   type EventoOrden,
+  type EvidenciaOrden,
   type FiltrosOrdenes,
+  type MaterialOrden,
   type Orden,
   type PaginaOrdenes,
+  type PasoOrden,
   type Prioridad,
   type RepositorioDatos,
+  type ResultadoPaso,
   type Sitio,
   type TipoServicio,
   type Usuario,
@@ -72,6 +77,8 @@ const esRol = (v: string): v is Rol => (ROLES as readonly string[]).includes(v);
 // ---- filas de la base de datos → modelos de la app (funciones puras, con pruebas)
 type Fila = Record<string, unknown>;
 const s = (v: unknown) => (typeof v === 'string' ? v : null);
+const num = (v: unknown): number | null =>
+  v === null || v === undefined || v === '' || Number.isNaN(Number(v)) ? null : Number(v);
 
 export const aCliente = (f: Fila): Cliente => ({
   id: String(f.id),
@@ -164,6 +171,56 @@ export const aEvento = (f: Fila): EventoOrden => {
     motivo: s(d.motivo),
     tecnicoAnterior: s(d.tecnico_anterior_nombre),
     tecnicoNuevo: s(d.tecnico_nuevo_nombre),
+    latitud: num(f.latitud),
+    longitud: num(f.longitud),
+    distanciaM: num(d.distancia_m),
+    fueraDeRango: typeof d.fuera_de_rango === 'boolean' ? d.fuera_de_rango : null,
+    sinUbicacion: d.sin_ubicacion === true,
+    ubicacion: s(d.ubicacion),
+  };
+};
+
+const ETIQUETAS: readonly string[] = ['antes', 'durante', 'despues'];
+const RESULTADOS: readonly string[] = ['pendiente', 'hecho', 'no_aplica', 'con_observacion'];
+
+export const aPaso = (f: Fila): PasoOrden => ({
+  id: String(f.id),
+  orden: Number(f.orden),
+  descripcion: String(f.descripcion),
+  obligatorio: f.obligatorio !== false,
+  resultado: (RESULTADOS.includes(String(f.resultado))
+    ? f.resultado
+    : 'pendiente') as ResultadoPaso,
+  observacion: s(f.observacion),
+});
+
+export const aMaterial = (f: Fila): MaterialOrden => ({
+  id: String(f.id),
+  nombre: String(f.nombre),
+  cantidad: Number(f.cantidad),
+  unidad: s(f.unidad),
+});
+
+/** `urls` trae las direcciones temporales por ruta de archivo; sin ellas la evidencia no se puede mostrar. */
+export const aEvidencia = (
+  f: Fila,
+  urls: Map<string, { url: string; descarga: string }>,
+): EvidenciaOrden | null => {
+  const dir = urls.get(String(f.ruta_archivo));
+  const tipo = f.tipo === 'firma' ? 'firma' : f.tipo === 'foto' ? 'foto' : null;
+  if (!dir || !tipo) return null;
+  const etiqueta = s(f.etiqueta);
+  return {
+    id: String(f.id),
+    tipo,
+    etiqueta: etiqueta && ETIQUETAS.includes(etiqueta) ? (etiqueta as EtiquetaFoto) : null,
+    tomadaEn: String(f.tomada_en),
+    firmante: s(f.firmante),
+    usuarioNombre: nombreDe(f.creador),
+    latitud: num(f.latitud),
+    longitud: num(f.longitud),
+    url: dir.url,
+    urlDescarga: dir.descarga,
   };
 };
 
@@ -223,8 +280,30 @@ async function errorDeFuncion(e: unknown): Promise<ErrorDatos> {
 }
 
 const COLUMNAS_ORDEN =
-  'id, numero, cliente_id, sitio_id, tipo_servicio_id, tecnico_id, prioridad, estado, descripcion, observaciones, programada_para, ' +
+  'id, numero, cliente_id, sitio_id, tipo_servicio_id, tecnico_id, prioridad, estado, descripcion, observaciones, notas_tecnico, motivo_sin_firma, programada_para, ' +
   'clientes(nombre), sitios(nombre, direccion), tipos_servicio(nombre), tecnico:perfiles!tecnico_id(nombre_completo)';
+
+const UNA_HORA = 3600;
+
+/** Direcciones temporales (una hora) para ver y para descargar cada archivo del bucket privado. */
+async function direcciones(
+  cliente: SupabaseClient,
+  rutas: string[],
+): Promise<Map<string, { url: string; descarga: string }>> {
+  const salida = new Map<string, { url: string; descarga: string }>();
+  if (rutas.length === 0) return salida;
+  const almacen = cliente.storage.from('evidencias');
+  const [ver, bajar] = await Promise.all([
+    almacen.createSignedUrls(rutas, UNA_HORA),
+    almacen.createSignedUrls(rutas, UNA_HORA, { download: true }),
+  ]);
+  const descarga = new Map((bajar.data ?? []).map((d) => [d.path, d.signedUrl]));
+  for (const d of ver.data ?? []) {
+    if (d.path && d.signedUrl)
+      salida.set(d.path, { url: d.signedUrl, descarga: descarga.get(d.path) ?? d.signedUrl });
+  }
+  return salida;
+}
 
 /** Repositorio real: Supabase. La seguridad la imponen las políticas RLS, no este código. */
 export function crearRepositorioSupabase(
@@ -385,10 +464,42 @@ export function crearRepositorioSupabase(
       const fila = data as unknown as Fila;
       const sitio = (fila.sitios ?? {}) as Fila;
       const eventos = Array.isArray(fila.eventos_orden) ? (fila.eventos_orden as Fila[]) : [];
+      const [pasos, materiales, evidencias] = await Promise.all([
+        cliente
+          .from('orden_pasos')
+          .select('id, orden, descripcion, obligatorio, resultado, observacion')
+          .eq('orden_id', id)
+          .order('orden'),
+        cliente
+          .from('orden_materiales')
+          .select('id, nombre, cantidad, unidad')
+          .eq('orden_id', id)
+          .order('creado_en'),
+        cliente
+          .from('evidencias')
+          .select(
+            'id, tipo, etiqueta, ruta_archivo, tomada_en, firmante, latitud, longitud, creador:perfiles!creada_por(nombre_completo)',
+          )
+          .eq('orden_id', id)
+          .order('tomada_en'),
+      ]);
+      for (const r of [pasos, materiales, evidencias]) if (r.error) throw traducirError(r.error);
+      const filasEv = (evidencias.data ?? []) as unknown as Fila[];
+      const urls = await direcciones(
+        cliente,
+        filasEv.map((f) => String(f.ruta_archivo)),
+      );
       return {
         ...aOrden(fila),
         sitioDireccion: s(sitio.direccion) ?? '',
         eventos: eventos.map(aEvento),
+        notasTecnico: s(fila.notas_tecnico),
+        motivoSinFirma: s(fila.motivo_sin_firma),
+        pasos: ((pasos.data ?? []) as unknown as Fila[]).map(aPaso),
+        materiales: ((materiales.data ?? []) as unknown as Fila[]).map(aMaterial),
+        evidencias: filasEv
+          .map((f) => aEvidencia(f, urls))
+          .filter((e): e is EvidenciaOrden => e !== null),
       };
     },
     async asignarOrden(id, tecnicoId) {

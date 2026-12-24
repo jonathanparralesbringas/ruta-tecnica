@@ -2,6 +2,7 @@ package pe.rutatecnica.app.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import java.time.Instant
 import java.time.LocalDate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -11,6 +12,7 @@ import kotlinx.coroutines.launch
 import pe.rutatecnica.app.datos.OrdenAgenda
 import pe.rutatecnica.app.ordenes.ResultadoAgenda
 import pe.rutatecnica.app.ordenes.ServicioOrdenes
+import pe.rutatecnica.app.ordenes.Sincronizador
 
 data class EstadoAgenda(
     val dia: LocalDate,
@@ -20,6 +22,8 @@ data class EstadoAgenda(
     val cargado: Boolean = false,
     val error: String? = null,
     val sesionCaducada: Boolean = false,
+    /** Sin internet: la lista es la copia del teléfono, tomada en este momento. */
+    val datosDe: Instant? = null,
     /** Id de la orden abierta en el detalle, o `null` si se ve la lista. */
     val abierta: String? = null,
 ) {
@@ -30,6 +34,8 @@ data class EstadoAgenda(
 class ModeloAgenda(
     private val servicio: ServicioOrdenes,
     private val hoy: () -> LocalDate = { LocalDate.now() },
+    /** Si se da, cada vez que se lee la agenda con internet se renueva la copia local. */
+    private val sincronizador: Sincronizador? = null,
 ) : ViewModel() {
     private val _estado = MutableStateFlow(EstadoAgenda(dia = hoy()))
     val estado: StateFlow<EstadoAgenda> = _estado.asStateFlow()
@@ -44,9 +50,11 @@ class ModeloAgenda(
         trabajo = viewModelScope.launch {
             val r = servicio.agenda(dia)
             _estado.value = when (r) {
-                is ResultadoAgenda.Exito -> _estado.value.copy(cargando = false, cargado = true, ordenes = r.ordenes, error = null)
-                is ResultadoAgenda.Fallo -> _estado.value.copy(cargando = false, error = r.mensaje, sesionCaducada = r.sesionCaducada)
+                is ResultadoAgenda.Exito -> _estado.value.copy(cargando = false, cargado = true, ordenes = r.ordenes, error = null, datosDe = r.datosDe)
+                is ResultadoAgenda.Fallo -> _estado.value.copy(cargando = false, error = r.mensaje, sesionCaducada = r.sesionCaducada, datosDe = null)
             }
+            // Con internet, se aprovecha para dejar en el teléfono lo de los próximos días (sin hacer esperar a nadie).
+            if (r is ResultadoAgenda.Exito && r.datosDe == null) sincronizador?.sincronizar()
         }
     }
 

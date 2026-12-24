@@ -1,4 +1,4 @@
-# Arquitectura (Sprint 5)
+# Arquitectura (Sprint 6)
 
 ```
 apps/android (Kotlin + Compose) ──── REST (Auth + PostgREST) ───┐
@@ -47,8 +47,15 @@ apps/panel (React) ─► @ruta/core ─► supabase-js ────────
 32. **Fotos en un bucket privado.** Supabase Storage, bucket `evidencias` (solo JPEG/PNG, máx. 5 MB), ruta `empresa/orden/archivo.jpg`. Las políticas de Storage comprueban que la orden sea visible para quien sube o lee; no hay política de editar ni borrar. La tabla `evidencias` limita a 10 fotos por orden, exige etiqueta y que la ruta sea de esa orden. Se sube primero el archivo y luego el registro: si falla lo segundo queda un archivo suelto inofensivo, nunca un registro que apunte a nada.
 33. **La app comprime antes de subir.** Lado largo de 1600 px, JPEG al 80 %, respetando la orientación de la cámara (la decodificación reduce primero por potencias de 2 para no agotar la memoria). La cámara se abre con el contrato `TakePicture` y un `FileProvider`, por lo que la app no pide el permiso de cámara.
 34. **Todavía requiere internet.** Estas operaciones llaman al servidor y fallan con un mensaje claro sin red; el trabajo sin conexión (base local y cola de sincronización) es el Sprint 7.
+35. **La ubicación se compara en el servidor.** La app manda `x-latitud`/`x-longitud` (cabeceras, igual que `x-origen`) al llegar y al terminar; el disparador de bitácora calcula la distancia al sitio con `distancia_metros` (haversine, sin PostGIS) y guarda `distancia_m` y `fuera_de_rango` (> 200 m) en el evento. Así la regla no depende de que la app sea honesta ni de que esté actualizada. La app calcula lo mismo solo para avisar antes de enviar.
+36. **Sin ubicación, el trabajo sigue.** Si el técnico niega el permiso o el GPS no responde (15 s), la orden avanza igual y el evento queda con `sin_ubicacion` y el motivo (`denegada` o `no_disponible`): bloquear el trabajo por un permiso castigaría al técnico, mientras que anotarlo le da al supervisor lo que necesita saber. El permiso se pide una sola vez, con una explicación previa.
+37. **«Fuera de rango» se pregunta, no se impide.** El GPS falla bajo techo o en sótanos; la app muestra la distancia y deja continuar, y el supervisor ve la marca en el historial del panel.
+38. **Completar exige firma o motivo.** El disparador de estado rechaza `completada` sin una evidencia `firma` ni `motivo_sin_firma` (texto no vacío). La firma es una sola por orden, lleva el nombre de quien firma (`firmante`) y es un PNG en el mismo bucket privado.
+39. **Las evidencias se ven con direcciones temporales.** El panel pide `createSignedUrls` (1 hora) por cada archivo del bucket privado, una para ver y otra con `download`; la seguridad la sigue imponiendo la política de Storage, no el panel.
+40. **Base local: SQLite directo, no Room.** Con AGP 9 (Kotlin integrado) Room/KSP arriesga el build, y lo que se guarda es poco y se consulta por un solo campo (la fecha). `AlmacenLocal` es una interfaz; `AlmacenSqlite` guarda cada orden y detalle como JSON junto a su fecha, y las pruebas usan una versión en memoria.
+41. **Qué se guarda sin internet.** Hoy y los dos días siguientes: órdenes, checklist y materiales. Se renueva en segundo plano cada vez que la agenda se lee con internet (máx. una vez por minuto) y todo o nada: si algo falla a medias, la copia anterior no se toca. Sin internet, la agenda dice «Sin conexión · guardado a las HH:MM», y un día fuera de la copia avisa en vez de mostrarse vacío.
+42. **La copia es del técnico que inició sesión.** Al cerrar sesión (o vencerse) se borra toda; así en un teléfono compartido no se ve la agenda ajena. Guardar cambios (pasos, notas, fotos) todavía exige internet: la cola de sincronización es el Sprint 7.
 
 ## Pendiente por diseñar
 
-- Base local (Room) y cola de sincronización (Sprints 6 y 7).
-- Almacenamiento de fotos y firmas (Supabase Storage) y sus políticas.
+- Cola de sincronización y subida de fotos en segundo plano (Sprint 7).

@@ -69,6 +69,17 @@ private fun Aviso(texto: String) {
     )
 }
 
+/** Aviso que no es un error: se trabaja con lo guardado en el teléfono. */
+@Composable
+private fun AvisoSinConexion(texto: String) {
+    Text(
+        texto,
+        color = Color(Paleta.PRIMARIO_TINTA),
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.fillMaxWidth().background(Color(Paleta.PRIMARIO_SUAVE), MaterialTheme.shapes.small).padding(Espacio.e3),
+    )
+}
+
 /** Lista de las órdenes del día, con flechas para ver otros días. */
 @Composable
 fun PantallaAgenda(
@@ -108,6 +119,11 @@ fun PantallaAgenda(
                     BotonSuave("›", onClick = alSiguiente, descripcion = "Día siguiente")
                 }
                 if (estado.dia != hoy) BotonSuave("Volver a hoy", onClick = alHoy)
+            }
+            if (estado.datosDe != null) {
+                item {
+                    AvisoSinConexion("Sin conexión. Estás viendo lo guardado a las ${Formato.hora(estado.datosDe, zona)}.")
+                }
             }
             if (estado.error != null) {
                 item {
@@ -202,7 +218,14 @@ fun PantallaDetalleOrden(
                 Etiqueta("Prioridad ${orden.prioridad.nombre.lowercase()}", tonoPrioridad(orden.prioridad))
             }
             if (detalle.sesionCaducada) BotonPrimario("Volver a iniciar sesión", onClick = alSalir)
-            BotonDeAvance(orden, detalle, alAvanzar = { modelo.avanzar(orden) })
+            if (detalle.sinConexion) AvisoSinConexion("Sin conexión. Puedes consultar la orden y el checklist; para guardar cambios hace falta internet.")
+            BotonDeAvance(
+                orden,
+                detalle,
+                alAvanzar = { modelo.avanzar(orden) },
+                alConfirmarRango = { modelo.confirmarFueraDeRango(orden) },
+                alCancelarRango = modelo::cancelarFueraDeRango,
+            )
             Tarjeta {
                 Column(verticalArrangement = Arrangement.spacedBy(Espacio.e3)) {
                     Dato("Programada", Formato.fechaYHora(orden.programadaPara, zona))

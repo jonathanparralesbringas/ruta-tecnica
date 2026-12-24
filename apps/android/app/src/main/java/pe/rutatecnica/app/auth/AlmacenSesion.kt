@@ -65,3 +65,13 @@ class AlmacenSesionCifrado(contexto: Context) : AlmacenSesion {
         runCatching { prefs.edit().clear().apply() }
     }
 }
+
+/** Al borrarse la sesión (salir, o sesión vencida) avisa para que se borre también lo guardado de ese técnico. */
+class AlmacenSesionConLimpieza(private val base: AlmacenSesion, private val alBorrar: () -> Unit) : AlmacenSesion {
+    override fun leer() = base.leer()
+    override fun guardar(sesion: SesionGuardada) = base.guardar(sesion)
+    override fun borrar() {
+        base.borrar()
+        alBorrar()
+    }
+}

@@ -123,8 +123,8 @@ describe('reglas de integridad', () => {
   it('una firma no lleva etiqueta de foto', async () => {
     const { rows } = await db.query<{ id: string }>(`select id from ordenes limit 1`);
     await expect(
-      db.exec(`insert into evidencias (empresa_id, orden_id, tipo, etiqueta, ruta_archivo)
-               values ('${EMPRESA}', '${rows[0]!.id}', 'firma', 'antes', '${EMPRESA}/${rows[0]!.id}/x.png')`),
+      db.exec(`insert into evidencias (empresa_id, orden_id, tipo, etiqueta, ruta_archivo, firmante)
+               values ('${EMPRESA}', '${rows[0]!.id}', 'firma', 'antes', '${EMPRESA}/${rows[0]!.id}/x.png', 'Ana')`),
     ).rejects.toThrow(/check/i);
   });
 });

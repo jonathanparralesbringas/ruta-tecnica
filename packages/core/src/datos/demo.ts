@@ -13,9 +13,12 @@ import {
   type DetalleOrden,
   type EstadoOrden,
   type EventoOrden,
+  type EvidenciaOrden,
   type FiltrosOrdenes,
+  type MaterialOrden,
   type Orden,
   type PaginaOrdenes,
+  type PasoOrden,
   type RepositorioDatos,
   type Sitio,
   type TipoServicio,
@@ -182,8 +185,110 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
       observaciones: null,
       programadaPara: new Date(hoy.getTime() + 86400000).toISOString(),
     },
+    {
+      id: 'o3',
+      numero: 3,
+      clienteId: 'c1',
+      clienteNombre: clientes[0]!.nombre,
+      sitioId: 's1',
+      sitioNombre: 'Sede principal',
+      tipoServicioId: 't1',
+      tipoServicioNombre: tipos[0]!.nombre,
+      tecnicoId: USUARIOS_DEMO[0]!.userId,
+      tecnicoNombre: 'Carlos Mendoza',
+      prioridad: 'baja',
+      estado: 'completada',
+      descripcion: 'Mantenimiento trimestral del aire acondicionado.',
+      observaciones: null,
+      programadaPara: new Date(hoy.getTime() - 86400000).toISOString(),
+    },
   ];
-  let numeroOrden = 2;
+  let numeroOrden = 3;
+  // Datos de cierre de la orden completada de ejemplo: lo que dejó el técnico en campo.
+  const lamina = (color: string, texto: string) =>
+    `data:image/svg+xml;utf8,${encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="${color}"/><text x="320" y="250" font-size="36" text-anchor="middle" fill="#24211e" font-family="sans-serif">${texto}</text></svg>`,
+    )}`;
+  const ayer = (h: number, m = 0) => {
+    const d = new Date(hoy.getTime() - 86400000);
+    d.setHours(h, m, 0, 0);
+    return d.toISOString();
+  };
+  const evidenciaDemo = (
+    id: string,
+    tipo: 'foto' | 'firma',
+    etiqueta: EvidenciaOrden['etiqueta'],
+    hora: string,
+    color: string,
+    texto: string,
+    firmante: string | null = null,
+  ): EvidenciaOrden => ({
+    id,
+    tipo,
+    etiqueta,
+    tomadaEn: hora,
+    firmante,
+    usuarioNombre: 'Carlos Mendoza',
+    latitud: -12.0464,
+    longitud: -77.0428,
+    url: lamina(color, texto),
+    urlDescarga: lamina(color, texto),
+  });
+  const cierres: Record<
+    string,
+    {
+      notasTecnico: string | null;
+      motivoSinFirma: string | null;
+      pasos: PasoOrden[];
+      materiales: MaterialOrden[];
+      evidencias: EvidenciaOrden[];
+    }
+  > = {
+    o3: {
+      notasTecnico: 'Se cambió el filtro y se limpió la unidad. Funciona con normalidad.',
+      motivoSinFirma: null,
+      pasos: [
+        {
+          id: 'p1',
+          orden: 1,
+          descripcion: 'Revisar el equipo y tomar lecturas',
+          obligatorio: true,
+          resultado: 'hecho',
+          observacion: null,
+        },
+        {
+          id: 'p2',
+          orden: 2,
+          descripcion: 'Cambiar el filtro',
+          obligatorio: true,
+          resultado: 'con_observacion',
+          observacion: 'El filtro estaba muy sucio.',
+        },
+        {
+          id: 'p3',
+          orden: 3,
+          descripcion: 'Probar el equipo y anotar la temperatura',
+          obligatorio: false,
+          resultado: 'no_aplica',
+          observacion: null,
+        },
+      ],
+      materiales: [{ id: 'm1', nombre: 'Filtro de aire', cantidad: 2, unidad: 'u' }],
+      evidencias: [
+        evidenciaDemo('f1', 'foto', 'antes', ayer(9, 10), '#fbe3c8', 'Foto · antes'),
+        evidenciaDemo('f2', 'foto', 'despues', ayer(10, 40), '#ddebdd', 'Foto · después'),
+        evidenciaDemo(
+          'f3',
+          'firma',
+          null,
+          ayer(10, 50),
+          '#ffffff',
+          'Firma del cliente',
+          'Rosa Medina',
+        ),
+      ],
+    },
+  };
   const eventos = new Map<string, EventoOrden[]>();
   const registrar = (
     ordenId: string,
@@ -200,6 +305,12 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
       motivo: null,
       tecnicoAnterior: null,
       tecnicoNuevo: null,
+      latitud: null,
+      longitud: null,
+      distanciaM: null,
+      fueraDeRango: null,
+      sinUbicacion: false,
+      ubicacion: null,
       ...e,
     });
     eventos.set(ordenId, lista);
@@ -209,8 +320,37 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
       tipo: 'orden_creada',
       estadoNuevo: o.estado,
       usuarioNombre: 'Lucía Paredes',
+      ...(o.id === 'o3' ? { creadoEn: ayer(8) } : {}),
     });
   }
+  const tecnicoDemo = USUARIOS_DEMO[0]!.perfil.nombreCompleto;
+  const delTecnico = { usuarioNombre: tecnicoDemo, origen: 'app', tipo: 'estado_cambiado' };
+  registrar('o3', {
+    ...delTecnico,
+    estadoAnterior: 'asignada',
+    estadoNuevo: 'en_camino',
+    creadoEn: ayer(8, 40),
+  });
+  registrar('o3', {
+    ...delTecnico,
+    estadoAnterior: 'en_camino',
+    estadoNuevo: 'en_ejecucion',
+    creadoEn: ayer(9, 5),
+    latitud: -12.0464,
+    longitud: -77.0428,
+    distanciaM: 35,
+    fueraDeRango: false,
+  });
+  registrar('o3', {
+    ...delTecnico,
+    estadoAnterior: 'en_ejecucion',
+    estadoNuevo: 'completada',
+    creadoEn: ayer(10, 55),
+    latitud: -12.0494,
+    longitud: -77.0428,
+    distanciaM: 330,
+    fueraDeRango: true,
+  });
   const cambiarEstado = (o: Orden, nuevo: EstadoOrden, motivo: string | null = null) => {
     if (!transicionPermitida(o.estado, nuevo, rol)) {
       throw new ErrorDatos('validacion', `No se puede pasar una orden de ${o.estado} a ${nuevo}`);
@@ -344,6 +484,11 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
         ...o,
         sitioDireccion: sitios.find((s) => s.id === o.sitioId)?.direccion ?? '',
         eventos: [...(eventos.get(id) ?? [])],
+        notasTecnico: cierres[id]?.notasTecnico ?? null,
+        motivoSinFirma: cierres[id]?.motivoSinFirma ?? null,
+        pasos: cierres[id]?.pasos ?? [],
+        materiales: cierres[id]?.materiales ?? [],
+        evidencias: cierres[id]?.evidencias ?? [],
       };
     },
     async asignarOrden(id, tecnicoId) {

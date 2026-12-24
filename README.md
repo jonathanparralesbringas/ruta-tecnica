@@ -6,7 +6,7 @@ App Android nativa (Kotlin) y panel web para empresas de servicios en campo (int
 
 ## Estado
 
-Sprint 5 de 11 · Ejecución en campo: la app del técnico avanza la orden (salí, llegué e inicio, terminé), completa el checklist, anota notas y materiales y sube fotos (cámara o galería, comprimidas, hasta 10 por orden); la base de datos hace cumplir las reglas (APK de prueba).
+Sprint 6 de 11 · Evidencias y base local: al llegar y al terminar la app registra la ubicación y la compara con el sitio (a más de 200 m queda «fuera de rango»); el cliente firma en la pantalla (o se anota por qué no); el panel muestra fotos por etiqueta, firma, hora y ubicación; y la agenda de hoy y los dos días siguientes queda guardada en el teléfono para verla sin internet (APK de prueba).
 
 Cada sprint termina con un APK instalable que se prueba en un teléfono real (no en el emulador).
 

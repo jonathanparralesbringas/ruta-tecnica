@@ -320,3 +320,61 @@ a.rt-fila__titulo:hover {
 .rt-paginacion .rt-btn {
   min-height: var(--rt-touch);
 }
+
+/* ---------- Evidencias ---------- */
+.rt-historial__alerta {
+  color: var(--rt-danger-ink, #a32b22);
+  font-weight: 700;
+}
+.rt-fotos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--rt-3);
+  margin-bottom: var(--rt-3);
+}
+.rt-foto {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--rt-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+}
+.rt-foto img {
+  width: 140px;
+  height: 105px;
+  object-fit: cover;
+  border: 1px solid var(--rt-line);
+  border-radius: var(--rt-radius-sm, 8px);
+  background: var(--rt-surface-soft, #fbe8d3);
+}
+.rt-foto img.rt-firma {
+  object-fit: contain;
+  background: #fff;
+}
+.rt-visor {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--rt-4);
+  background: rgba(36, 33, 30, 0.72);
+  z-index: 50;
+}
+.rt-visor__caja {
+  max-width: min(92vw, 900px);
+  max-height: 92vh;
+  overflow: auto;
+  padding: var(--rt-4);
+  background: var(--rt-surface, #fff);
+  border-radius: var(--rt-radius-lg, 16px);
+}
+.rt-visor__caja img {
+  display: block;
+  max-width: 100%;
+  max-height: 65vh;
+  margin: 0 auto var(--rt-3);
+}

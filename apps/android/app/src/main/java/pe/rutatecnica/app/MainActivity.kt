@@ -35,6 +35,8 @@ class MainActivity : ComponentActivity() {
         val servicio = (application as RutaTecnicaApp).servicioAuth
         val ordenes = (application as RutaTecnicaApp).servicioOrdenes
         val ejecucion = (application as RutaTecnicaApp).servicioEjecucion
+        val ubicacion = (application as RutaTecnicaApp).proveedorUbicacion
+        val sincronizador = (application as RutaTecnicaApp).sincronizador
         val acciones = Acciones(this)
         setContent {
             TemaRutaTecnica {
@@ -56,7 +58,7 @@ class MainActivity : ComponentActivity() {
                             PantallaLogin(login, modelo::entrar, modelo::limpiarError, modelo::abrirRecuperar)
                         }
                     // La clave por usuario evita que otro técnico vea la agenda del anterior en el mismo teléfono.
-                    is EstadoApp.ConSesion -> key(e.sesion.userId) { Agenda(ordenes, ejecucion, e.sesion, acciones, modelo::salir) }
+                    is EstadoApp.ConSesion -> key(e.sesion.userId) { Agenda(ordenes, ejecucion, ubicacion, sincronizador, e.sesion, acciones, modelo::salir) }
                 }
             }
         }
@@ -64,12 +66,12 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun Agenda(ordenes: ServicioOrdenes, ejecucion: ServicioEjecucion, sesion: Sesion, acciones: Acciones, alSalir: () -> Unit) {
+private fun Agenda(ordenes: ServicioOrdenes, ejecucion: ServicioEjecucion, ubicacion: pe.rutatecnica.app.ordenes.ProveedorUbicacion, sincronizador: pe.rutatecnica.app.ordenes.Sincronizador, sesion: Sesion, acciones: Acciones, alSalir: () -> Unit) {
     val modelo: ModeloAgenda = viewModel(
         key = "agenda-${sesion.userId}",
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T = ModeloAgenda(ordenes) as T
+            override fun <T : ViewModel> create(modelClass: Class<T>): T = ModeloAgenda(ordenes, sincronizador = sincronizador) as T
         },
     )
     val estado by modelo.estado.collectAsStateWithLifecycle()
@@ -87,6 +89,8 @@ private fun Agenda(ordenes: ServicioOrdenes, ejecucion: ServicioEjecucion, sesio
                     userId = sesion.userId,
                     notasIniciales = abierta.notasTecnico,
                     alCambiarEstado = modelo::cargar,
+                    ubicacion = ubicacion,
+                    motivoSinFirmaInicial = abierta.motivoSinFirma,
                 ) as T
             },
         )

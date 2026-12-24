@@ -1,5 +1,10 @@
 import { useState } from 'react';
 import {
+  NOMBRE_ETIQUETA,
+  NOMBRE_RESULTADO,
+  describirUbicacion,
+  type DetalleOrden,
+  type EvidenciaOrden,
   NOMBRE_ESTADO,
   NOMBRE_PRIORIDAD,
   describirEvento,
@@ -167,6 +172,8 @@ export function OrdenDetalle({ repo, id }: { repo: RepositorioDatos; id: string 
                 </Card>
               ) : null}
 
+              <Cierre orden={o} />
+
               <Encabezado titulo="Historial" />
               {o.eventos.length === 0 ? (
                 <Vacio titulo="Sin movimientos" />
@@ -175,6 +182,17 @@ export function OrdenDetalle({ repo, id }: { repo: RepositorioDatos; id: string 
                   {[...o.eventos].reverse().map((e) => (
                     <li key={e.id}>
                       <span className="rt-historial__texto">{describirEvento(e)}</span>
+                      {describirUbicacion(e) ? (
+                        <span
+                          className={
+                            describirUbicacion(e)!.alerta
+                              ? 'rt-historial__alerta'
+                              : 'rt-fila__detalle'
+                          }
+                        >
+                          {describirUbicacion(e)!.texto}
+                        </span>
+                      ) : null}
                       <span className="rt-fila__detalle">
                         {formatearFecha(e.creadoEn)} · {e.usuarioNombre ?? 'Sistema'}
                         {describirOrigen(e.origen) ? ` · ${describirOrigen(e.origen)}` : ''}
@@ -188,5 +206,143 @@ export function OrdenDetalle({ repo, id }: { repo: RepositorioDatos; id: string 
         }}
       </Estado>
     </section>
+  );
+}
+
+/** Lo que dejó el técnico: checklist, materiales, notas, fotos y firma. */
+function Cierre({ orden }: { orden: DetalleOrden }) {
+  const [ampliada, setAmpliada] = useState<EvidenciaOrden | null>(null);
+  const fotos = orden.evidencias.filter((e) => e.tipo === 'foto');
+  const firma = orden.evidencias.find((e) => e.tipo === 'firma');
+  const hay =
+    orden.pasos.length > 0 ||
+    orden.materiales.length > 0 ||
+    orden.evidencias.length > 0 ||
+    orden.notasTecnico ||
+    orden.motivoSinFirma;
+  if (!hay) return null;
+  return (
+    <>
+      <Encabezado titulo="Trabajo en campo" />
+      {orden.pasos.length > 0 ? (
+        <Card>
+          <h3 className="rt-form__titulo">Checklist</h3>
+          <ul className="rt-lista" aria-label="Checklist">
+            {orden.pasos.map((p) => (
+              <li key={p.id} className="rt-fila">
+                <div className="rt-fila__texto">
+                  <span className="rt-fila__titulo">
+                    {p.descripcion}
+                    {p.obligatorio ? '' : ' (opcional)'}
+                  </span>
+                  {p.observacion ? <span className="rt-fila__detalle">{p.observacion}</span> : null}
+                </div>
+                <StatusTag tono={p.resultado === 'pendiente' ? 'neutro' : 'exito'}>
+                  {NOMBRE_RESULTADO[p.resultado]}
+                </StatusTag>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+      {orden.notasTecnico || orden.materiales.length > 0 ? (
+        <Card>
+          {orden.notasTecnico ? (
+            <>
+              <h3 className="rt-form__titulo">Notas del técnico</h3>
+              <p>{orden.notasTecnico}</p>
+            </>
+          ) : null}
+          {orden.materiales.length > 0 ? (
+            <>
+              <h3 className="rt-form__titulo">Materiales usados</h3>
+              <ul aria-label="Materiales">
+                {orden.materiales.map((m) => (
+                  <li key={m.id}>
+                    {m.nombre} · {m.cantidad}
+                    {m.unidad ? ` ${m.unidad}` : ''}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </Card>
+      ) : null}
+      {fotos.length > 0 || firma || orden.motivoSinFirma ? (
+        <Card>
+          <h3 className="rt-form__titulo">Evidencias</h3>
+          {(['antes', 'durante', 'despues'] as const).map((et) => {
+            const delGrupo = fotos.filter((f) => f.etiqueta === et);
+            if (delGrupo.length === 0) return null;
+            return (
+              <section key={et} aria-label={`Fotos: ${NOMBRE_ETIQUETA[et].toLowerCase()}`}>
+                <h4 className="rt-fila__detalle">
+                  {NOMBRE_ETIQUETA[et]} ({delGrupo.length})
+                </h4>
+                <div className="rt-fotos">
+                  {delGrupo.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      className="rt-foto"
+                      onClick={() => setAmpliada(f)}
+                      aria-label={`Ampliar foto ${NOMBRE_ETIQUETA[et].toLowerCase()} de las ${formatearFecha(f.tomadaEn)}`}
+                    >
+                      <img src={f.url} alt="" loading="lazy" />
+                      <span className="rt-fila__detalle">{formatearFecha(f.tomadaEn)}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+          {firma ? (
+            <section aria-label="Firma del cliente">
+              <h4 className="rt-fila__detalle">Firma de {firma.firmante}</h4>
+              <button
+                type="button"
+                className="rt-foto"
+                onClick={() => setAmpliada(firma)}
+                aria-label="Ampliar la firma del cliente"
+              >
+                <img src={firma.url} alt="" className="rt-firma" />
+                <span className="rt-fila__detalle">{formatearFecha(firma.tomadaEn)}</span>
+              </button>
+            </section>
+          ) : orden.motivoSinFirma ? (
+            <Aviso>Sin firma del cliente. Motivo: {orden.motivoSinFirma}</Aviso>
+          ) : null}
+        </Card>
+      ) : null}
+      {ampliada ? (
+        <div className="rt-visor" role="dialog" aria-modal="true" aria-label="Evidencia ampliada">
+          <div className="rt-visor__caja">
+            <img
+              src={ampliada.url}
+              alt={
+                ampliada.tipo === 'firma'
+                  ? `Firma de ${ampliada.firmante}`
+                  : `Foto ${ampliada.etiqueta ? NOMBRE_ETIQUETA[ampliada.etiqueta].toLowerCase() : ''}`
+              }
+            />
+            <p className="rt-fila__detalle">
+              {formatearFecha(ampliada.tomadaEn)}
+              {ampliada.usuarioNombre ? ` · ${ampliada.usuarioNombre}` : ''}
+              {ampliada.latitud !== null
+                ? ` · ${ampliada.latitud.toFixed(5)}, ${ampliada.longitud?.toFixed(5)}`
+                : ''}
+            </p>
+            <div className="rt-form__acciones">
+              <a className="rt-btn rt-btn--primario" href={ampliada.urlDescarga} download>
+                Descargar
+              </a>
+              <Button variante="secundario" onClick={() => setAmpliada(null)}>
+                Cerrar
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }

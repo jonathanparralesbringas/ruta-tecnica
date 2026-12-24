@@ -2,14 +2,27 @@ package pe.rutatecnica.app.red
 
 import pe.rutatecnica.app.datos.EstadoOrden
 import pe.rutatecnica.app.datos.EtiquetaFoto
+import pe.rutatecnica.app.datos.Firma
 import pe.rutatecnica.app.datos.Foto
 import pe.rutatecnica.app.datos.Material
 import pe.rutatecnica.app.datos.PasoOrden
 import pe.rutatecnica.app.datos.ResultadoPaso
+import pe.rutatecnica.app.ordenes.MotivoSinUbicacion
+import pe.rutatecnica.app.ordenes.Ubicacion
 
 /** Lo que el técnico hace en campo: avanzar la orden, marcar pasos, anotar y subir fotos. Lanza [ErrorApi]. */
 interface ApiEjecucion {
-    suspend fun cambiarEstado(accessToken: String, ordenId: String, nuevo: EstadoOrden)
+    /**
+     * [ubicacion] (o el [motivo] de no tenerla) viaja en cabeceras y la base de datos lo guarda en la bitácora,
+     * junto con la distancia al sitio. Solo importa al llegar y al terminar.
+     */
+    suspend fun cambiarEstado(
+        accessToken: String,
+        ordenId: String,
+        nuevo: EstadoOrden,
+        ubicacion: Ubicacion? = null,
+        motivo: MotivoSinUbicacion? = null,
+    )
     suspend fun pasos(accessToken: String, ordenId: String): List<PasoOrden>
     suspend fun marcarPaso(accessToken: String, pasoId: String, resultado: ResultadoPaso, observacion: String?)
     suspend fun guardarNotas(accessToken: String, ordenId: String, notas: String?)
@@ -29,4 +42,12 @@ interface ApiEjecucion {
     ): Foto
 
     suspend fun descargarFoto(accessToken: String, ruta: String): ByteArray
+
+    /** La firma de la orden, o `null` si todavía no hay. */
+    suspend fun firma(accessToken: String, ordenId: String): Firma?
+
+    suspend fun subirFirma(accessToken: String, empresaId: String, ordenId: String, userId: String, firmante: String, png: ByteArray): Firma
+
+    /** Por qué se completa sin firma; `null` lo borra. */
+    suspend fun guardarMotivoSinFirma(accessToken: String, ordenId: String, motivo: String?)
 }

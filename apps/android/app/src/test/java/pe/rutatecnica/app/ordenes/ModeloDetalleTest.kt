@@ -30,8 +30,21 @@ class ModeloDetalleTest {
 
     @After fun despues() = Dispatchers.resetMain()
 
-    private fun modelo(notas: String? = null, comprimir: (ByteArray) -> ByteArray? = { it }) =
-        ModeloDetalle(ServicioEjecucion({ "t" }, api), "o1", "e1", "u1", notas, { cambios++ }, comprimir, Dispatchers.Unconfined)
+    private var lectura: LecturaUbicacion = LecturaUbicacion.Sin(MotivoSinUbicacion.DENEGADA)
+    private var lecturas = 0
+
+    private fun modelo(
+        notas: String? = null,
+        comprimir: (ByteArray) -> ByteArray? = { it },
+        motivoSinFirma: String? = null,
+    ) = ModeloDetalle(
+        ServicioEjecucion({ "t" }, api), "o1", "e1", "u1", notas, { cambios++ }, comprimir, Dispatchers.Unconfined,
+        ubicacion = { lecturas++; lectura },
+        motivoSinFirmaInicial = motivoSinFirma,
+    )
+
+    private fun enSitio(lat: Double?, lon: Double?) =
+        orden.copy(sitio = orden.sitio.copy(latitud = lat, longitud = lon))
 
     @Test fun `al abrir carga pasos, materiales y fotos y trae las notas guardadas`() {
         val m = modelo("Cambié la válvula")
@@ -52,7 +65,7 @@ class ModeloDetalleTest {
     }
 
     @Test fun `avanzar avisa a la agenda para que se actualice`() {
-        val m = modelo()
+        val m = modelo(motivoSinFirma = "El cliente no estaba")
         m.marcarPaso(m.estado.value.pasos[0], ResultadoPaso.HECHO)
         m.avanzar(orden)
         assertEquals(1, cambios)
@@ -129,5 +142,122 @@ class ModeloDetalleTest {
     @Test fun `la sesion caducada queda marcada`() {
         api.error = ErrorApi(TipoErrorApi.SESION_CADUCADA)
         assertTrue(modelo().estado.value.sesionCaducada)
+    }
+
+    // ------------------------------------------------------------------ ubicación
+    private val sitio = -12.0464 to -77.0428
+    private fun aMetrosAlNorte(m: Double) = Ubicacion(sitio.first + m / 111_195.0, sitio.second)
+
+    @Test fun `terminar sin firma ni motivo avisa y no lee el GPS`() {
+        val m = modelo()
+        m.marcarPaso(m.estado.value.pasos[0], ResultadoPaso.HECHO)
+        m.avanzar(orden)
+        assertEquals(MensajesEjecucion.FALTA_FIRMA, m.estado.value.error)
+        assertEquals(0, lecturas)
+        assertTrue(api.llamadas.none { it.startsWith("estado") })
+    }
+
+    @Test fun `en rango se registra sin preguntar`() {
+        lectura = LecturaUbicacion.Obtenida(aMetrosAlNorte(50.0))
+        val m = modelo()
+        m.avanzar(enSitio(sitio.first, sitio.second).copy(estado = EstadoOrden.EN_CAMINO))
+        assertNull(m.estado.value.avisoRango)
+        assertEquals(1, cambios)
+        assertTrue(api.lugares.single().startsWith("en_ejecucion:-12.04"))
+    }
+
+    @Test fun `a mas de 200 m pregunta y no cambia nada hasta confirmar`() {
+        lectura = LecturaUbicacion.Obtenida(aMetrosAlNorte(450.0))
+        val m = modelo()
+        val enCamino = enSitio(sitio.first, sitio.second).copy(estado = EstadoOrden.EN_CAMINO)
+        m.avanzar(enCamino)
+        val aviso = m.estado.value.avisoRango!!
+        assertTrue(aviso.distanciaM in 440..460)
+        assertEquals(EstadoOrden.EN_EJECUCION, aviso.destino)
+        assertFalse(m.estado.value.ocupado)
+        assertTrue(api.lugares.isEmpty())
+        assertEquals(0, cambios)
+
+        m.confirmarFueraDeRango(enCamino)
+        assertNull(m.estado.value.avisoRango)
+        assertEquals(1, lecturas) // no se vuelve a leer el GPS al confirmar
+        assertEquals(1, cambios)
+        assertTrue(m.estado.value.aviso!!.contains("fuera de rango"))
+    }
+
+    @Test fun `cancelar el aviso deja la orden como estaba`() {
+        lectura = LecturaUbicacion.Obtenida(aMetrosAlNorte(900.0))
+        val m = modelo()
+        val enCamino = enSitio(sitio.first, sitio.second).copy(estado = EstadoOrden.EN_CAMINO)
+        m.avanzar(enCamino)
+        m.cancelarFueraDeRango()
+        assertNull(m.estado.value.avisoRango)
+        m.confirmarFueraDeRango(enCamino) // sin lectura pendiente no hace nada
+        assertTrue(api.lugares.isEmpty())
+        assertEquals(0, cambios)
+    }
+
+    @Test fun `sin ubicacion el trabajo sigue y queda anotado el motivo`() {
+        lectura = LecturaUbicacion.Sin(MotivoSinUbicacion.DENEGADA)
+        val m = modelo()
+        m.avanzar(orden.copy(estado = EstadoOrden.EN_CAMINO))
+        assertNull(m.estado.value.error)
+        assertEquals("en_ejecucion:null:denegada", api.lugares.single())
+        assertTrue(m.estado.value.aviso!!.contains("sin ubicación") || m.estado.value.aviso!!.contains("no hubo ubicación"))
+    }
+
+    @Test fun `si el sitio no tiene coordenadas no hay nada que comparar`() {
+        lectura = LecturaUbicacion.Obtenida(aMetrosAlNorte(5000.0))
+        val m = modelo()
+        m.avanzar(enSitio(null, null).copy(estado = EstadoOrden.EN_CAMINO))
+        assertNull(m.estado.value.avisoRango)
+        assertEquals(1, cambios)
+    }
+
+    @Test fun `salir hacia el sitio no lee el GPS`() {
+        val m = modelo()
+        m.avanzar(orden.copy(estado = EstadoOrden.ASIGNADA))
+        assertEquals(0, lecturas)
+        assertEquals("en_camino:null:null", api.lugares.single())
+    }
+
+    // ------------------------------------------------------------------ firma
+    @Test fun `guardar la firma la deja en el estado y permite completar`() {
+        val m = modelo()
+        m.marcarPaso(m.estado.value.pasos[0], ResultadoPaso.HECHO)
+        m.guardarFirma("  Rosa Medina ", byteArrayOf(1, 2, 3))
+        assertEquals("Rosa Medina", m.estado.value.firma!!.firmante)
+        assertFalse(m.estado.value.guardandoFirma)
+        m.guardarFirma("Otra", byteArrayOf(9)) // ya hay firma: no se sube otra
+        assertEquals(1, api.llamadas.count { it.startsWith("subirfirma") })
+        m.avanzar(orden)
+        assertTrue(api.llamadas.contains("estado:o1:completada"))
+    }
+
+    @Test fun `la firma sin nombre o sin dibujo no se sube`() {
+        val m = modelo()
+        m.guardarFirma("", byteArrayOf(1))
+        assertEquals(MensajesEjecucion.NOMBRE_FIRMANTE, m.estado.value.error)
+        m.guardarFirma("Rosa", null)
+        assertEquals(MensajesEjecucion.FIRMA_VACIA, m.estado.value.error)
+        assertNull(m.estado.value.firma)
+        assertTrue(api.llamadas.none { it.startsWith("subirfirma") })
+    }
+
+    @Test fun `una firma ya guardada se carga al abrir la orden`() {
+        api.firma = pe.rutatecnica.app.datos.Firma("f", "Rosa", "e/o/firma.png", java.time.Instant.EPOCH)
+        assertEquals("Rosa", modelo().estado.value.firma!!.firmante)
+    }
+
+    @Test fun `el motivo sin firma se edita, se guarda y habilita terminar`() {
+        val m = modelo()
+        m.marcarPaso(m.estado.value.pasos[0], ResultadoPaso.HECHO)
+        m.editarMotivoSinFirma("  El cliente no estaba ")
+        assertTrue(m.estado.value.motivoSinGuardar)
+        m.guardarMotivoSinFirma()
+        assertEquals("El cliente no estaba", m.estado.value.motivoSinFirmaGuardado)
+        assertFalse(m.estado.value.motivoSinGuardar)
+        m.avanzar(orden)
+        assertTrue(api.llamadas.contains("estado:o1:completada"))
     }
 }

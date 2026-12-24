@@ -98,9 +98,10 @@ fun BotonPrimario(texto: String, onClick: () -> Unit, modifier: Modifier = Modif
 }
 
 @Composable
-fun BotonSecundario(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun BotonSecundario(texto: String, onClick: () -> Unit, modifier: Modifier = Modifier, habilitado: Boolean = true) {
     OutlinedButton(
         onClick = onClick,
+        enabled = habilitado,
         modifier = modifier.fillMaxWidth().heightIn(min = 52.dp),
         shape = MaterialTheme.shapes.medium,
         border = BorderStroke(1.5.dp, Color(Paleta.LINEA)),

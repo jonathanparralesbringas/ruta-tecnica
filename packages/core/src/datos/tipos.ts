@@ -143,11 +143,70 @@ export interface EventoOrden {
   motivo: string | null;
   tecnicoAnterior: string | null;
   tecnicoNuevo: string | null;
+  latitud: number | null;
+  longitud: number | null;
+  /** Metros entre la ubicación enviada y el sitio (solo al llegar y al terminar). */
+  distanciaM: number | null;
+  /** `true` si estaba a más de 200 m del sitio. */
+  fueraDeRango: boolean | null;
+  /** El técnico no envió ubicación al llegar o terminar. */
+  sinUbicacion: boolean;
+  /** Por qué no hubo ubicación: `denegada`, `no_disponible`… */
+  ubicacion: string | null;
+}
+
+export type ResultadoPaso = 'pendiente' | 'hecho' | 'no_aplica' | 'con_observacion';
+export const NOMBRE_RESULTADO: Record<ResultadoPaso, string> = {
+  pendiente: 'Pendiente',
+  hecho: 'Hecho',
+  no_aplica: 'No aplica',
+  con_observacion: 'Con observación',
+};
+export interface PasoOrden {
+  id: string;
+  orden: number;
+  descripcion: string;
+  obligatorio: boolean;
+  resultado: ResultadoPaso;
+  observacion: string | null;
+}
+export interface MaterialOrden {
+  id: string;
+  nombre: string;
+  cantidad: number;
+  unidad: string | null;
+}
+
+export type EtiquetaFoto = 'antes' | 'durante' | 'despues';
+export const NOMBRE_ETIQUETA: Record<EtiquetaFoto, string> = {
+  antes: 'Antes',
+  durante: 'Durante',
+  despues: 'Después',
+};
+/** Una foto o la firma de una orden, con direcciones temporales para verla y descargarla. */
+export interface EvidenciaOrden {
+  id: string;
+  tipo: 'foto' | 'firma';
+  etiqueta: EtiquetaFoto | null;
+  tomadaEn: string;
+  firmante: string | null;
+  usuarioNombre: string | null;
+  latitud: number | null;
+  longitud: number | null;
+  /** Para mostrarla; caduca (una hora). */
+  url: string;
+  /** Para descargarla con su nombre; caduca igual. */
+  urlDescarga: string;
 }
 
 export interface DetalleOrden extends Orden {
   sitioDireccion: string;
   eventos: EventoOrden[];
+  notasTecnico: string | null;
+  motivoSinFirma: string | null;
+  pasos: PasoOrden[];
+  materiales: MaterialOrden[];
+  evidencias: EvidenciaOrden[];
 }
 
 export interface Usuario {

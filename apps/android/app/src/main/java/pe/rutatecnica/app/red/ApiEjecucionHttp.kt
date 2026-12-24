@@ -3,6 +3,7 @@ package pe.rutatecnica.app.red
 import java.io.IOException
 import java.time.Instant
 import java.time.OffsetDateTime
+import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,10 +25,13 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import pe.rutatecnica.app.datos.EstadoOrden
 import pe.rutatecnica.app.datos.EtiquetaFoto
+import pe.rutatecnica.app.datos.Firma
 import pe.rutatecnica.app.datos.Foto
 import pe.rutatecnica.app.datos.Material
 import pe.rutatecnica.app.datos.PasoOrden
 import pe.rutatecnica.app.datos.ResultadoPaso
+import pe.rutatecnica.app.ordenes.MotivoSinUbicacion
+import pe.rutatecnica.app.ordenes.Ubicacion
 
 /** Implementación real de [ApiEjecucion] sobre PostgREST y Supabase Storage. */
 class ApiEjecucionHttp(
@@ -61,9 +65,24 @@ class ApiEjecucionHttp(
         @SerialName("tomada_en") val tomadaEn: String,
     )
 
-    override suspend fun cambiarEstado(accessToken: String, ordenId: String, nuevo: EstadoOrden) {
+    @Serializable
+    private data class FilaFirma(
+        val id: String,
+        val firmante: String? = null,
+        @SerialName("ruta_archivo") val ruta: String,
+        @SerialName("tomada_en") val tomadaEn: String,
+    )
+
+    override suspend fun cambiarEstado(accessToken: String, ordenId: String, nuevo: EstadoOrden, ubicacion: Ubicacion?, motivo: MotivoSinUbicacion?) {
         // `x-origen` queda en la bitácora: así se sabe que el cambio salió de la app y no del panel.
-        modificar(accessToken, "ordenes", "id=eq.$ordenId", buildJsonObject { put("estado", nuevo.clave) }, origen = true)
+        // La ubicación va en cabeceras (no es una columna de la orden): el servidor la compara con el sitio.
+        val extra = buildMap {
+            if (ubicacion != null) {
+                put("x-latitud", "%.6f".format(Locale.ROOT, ubicacion.latitud))
+                put("x-longitud", "%.6f".format(Locale.ROOT, ubicacion.longitud))
+            } else if (motivo != null) put("x-ubicacion", motivo.clave)
+        }
+        modificar(accessToken, "ordenes", "id=eq.$ordenId", buildJsonObject { put("estado", nuevo.clave) }, origen = true, extra = extra)
     }
 
     override suspend fun pasos(accessToken: String, ordenId: String): List<PasoOrden> =
@@ -143,17 +162,52 @@ class ApiEjecucionHttp(
         return ejecutar(pedido) { it.body?.bytes() ?: ByteArray(0) }
     }
 
+    override suspend fun firma(accessToken: String, ordenId: String): Firma? =
+        leer<FilaFirma>(accessToken, "evidencias", "select" to "id,firmante,ruta_archivo,tomada_en", "orden_id" to "eq.$ordenId", "tipo" to "eq.firma", "limit" to "1")
+            .firstNotNullOfOrNull { aFirma(it) }
+
+    override suspend fun subirFirma(accessToken: String, empresaId: String, ordenId: String, userId: String, firmante: String, png: ByteArray): Firma {
+        val ruta = "$empresaId/$ordenId/firma-${nuevoId()}.png"
+        val subida = Request.Builder().url("$base/storage/v1/object/evidencias/$ruta")
+            .headers(cabeceras(accessToken))
+            .post(png.toRequestBody("image/png".toMediaType()))
+            .build()
+        ejecutar(subida) { }
+        val cuerpo = buildJsonObject {
+            put("empresa_id", empresaId)
+            put("orden_id", ordenId)
+            put("tipo", "firma")
+            put("ruta_archivo", ruta)
+            put("creada_por", userId)
+            put("firmante", firmante)
+        }
+        val f = insertar<FilaFirma>(accessToken, "evidencias", cuerpo.toString().toRequestBody(tipoJson), "id,firmante,ruta_archivo,tomada_en").firstOrNull()
+            ?: throw ErrorApi(TipoErrorApi.OTRO, "Respuesta vacía")
+        return aFirma(f) ?: throw ErrorApi(TipoErrorApi.OTRO, "Respuesta inesperada")
+    }
+
+    override suspend fun guardarMotivoSinFirma(accessToken: String, ordenId: String, motivo: String?) {
+        val cuerpo = buildJsonObject { if (motivo == null) put("motivo_sin_firma", JsonNull) else put("motivo_sin_firma", motivo) }
+        modificar(accessToken, "ordenes", "id=eq.$ordenId", cuerpo)
+    }
+
     // ------------------------------------------------------------------ internos
+    private fun aFirma(f: FilaFirma): Firma? {
+        val cuando = runCatching { OffsetDateTime.parse(f.tomadaEn).toInstant() }.getOrNull() ?: return null
+        return Firma(f.id, f.firmante.orEmpty(), f.ruta, cuando)
+    }
+
     private fun aFoto(f: FilaFoto): Foto? {
         val etiqueta = f.etiqueta?.let { EtiquetaFoto.deClave(it) } ?: return null
         val cuando = runCatching { OffsetDateTime.parse(f.tomadaEn).toInstant() }.getOrNull() ?: return null
         return Foto(f.id, etiqueta, f.ruta, cuando)
     }
 
-    private fun cabeceras(token: String, origen: Boolean = false) = okhttp3.Headers.Builder()
+    private fun cabeceras(token: String, origen: Boolean = false, extra: Map<String, String> = emptyMap()) = okhttp3.Headers.Builder()
         .add("apikey", llave)
         .add("Authorization", "Bearer $token")
         .also { if (origen) it.add("x-origen", "app") }
+        .also { b -> extra.forEach { (k, v) -> b.add(k, v) } }
         .build()
 
     private suspend inline fun <reified T> leer(token: String, tabla: String, vararg params: Pair<String, String>): List<T> {
@@ -168,11 +222,11 @@ class ApiEjecucionHttp(
         return decodificar(ejecutar(pedido) { it.body?.string().orEmpty() })
     }
 
-    private suspend fun modificar(token: String, tabla: String, filtro: String, cuerpo: JsonObject, origen: Boolean = false) {
+    private suspend fun modificar(token: String, tabla: String, filtro: String, cuerpo: JsonObject, origen: Boolean = false, extra: Map<String, String> = emptyMap()) {
         val (k, v) = filtro.split("=", limit = 2)
         val url = "$base/rest/v1/$tabla".toHttpUrl().newBuilder().addQueryParameter(k, v).build()
         // return=representation: si RLS no deja ver la fila, vuelve una lista vacía y se avisa en vez de «guardar» en vano.
-        val pedido = Request.Builder().url(url).headers(cabeceras(token, origen)).header("Prefer", "return=representation")
+        val pedido = Request.Builder().url(url).headers(cabeceras(token, origen, extra)).header("Prefer", "return=representation")
             .patch(cuerpo.toString().toRequestBody(tipoJson)).build()
         val texto = ejecutar(pedido) { it.body?.string().orEmpty() }
         if (texto.trim() == "[]") throw ErrorApi(TipoErrorApi.OTRO, "No se encontró lo que se quería cambiar")

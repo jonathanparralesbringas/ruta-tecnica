@@ -52,6 +52,7 @@ data class OrdenAgenda(
     val sitio: Sitio,
     val tipoServicio: String?,
     val notasTecnico: String? = null,
+    val motivoSinFirma: String? = null,
 )
 
 enum class ResultadoPaso(val clave: String, val nombre: String) {
@@ -86,6 +87,9 @@ enum class EtiquetaFoto(val clave: String, val nombre: String) {
         fun deClave(clave: String): EtiquetaFoto? = entries.firstOrNull { it.clave == clave }
     }
 }
+
+/** La firma del cliente ya subida: [ruta] es el PNG en el almacén y [firmante] quien firmó. */
+data class Firma(val id: String, val firmante: String, val ruta: String, val tomadaEn: Instant)
 
 /** Una foto ya subida. [ruta] es el nombre del archivo en el almacén («empresa/orden/archivo.jpg»). */
 data class Foto(val id: String, val etiqueta: EtiquetaFoto, val ruta: String, val tomadaEn: Instant)

@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import pe.rutatecnica.app.datos.EstadoOrden
 import pe.rutatecnica.app.datos.EtiquetaFoto
+import pe.rutatecnica.app.datos.Firma
 import pe.rutatecnica.app.datos.Foto
 import pe.rutatecnica.app.datos.Material
 import pe.rutatecnica.app.datos.PasoOrden
@@ -22,10 +23,21 @@ internal class EjecucionFalsa : ApiEjecucion {
     var materiales = listOf<Material>()
     var fotos = listOf<Foto>()
     var token: String? = null
+    var firma: Firma? = null
+    val lugares = mutableListOf<String>()
 
     private fun registrar(t: String, texto: String) { token = t; llamadas += texto; error?.let { throw it } }
 
-    override suspend fun cambiarEstado(accessToken: String, ordenId: String, nuevo: EstadoOrden) = registrar(accessToken, "estado:$ordenId:${nuevo.clave}")
+    override suspend fun cambiarEstado(accessToken: String, ordenId: String, nuevo: EstadoOrden, ubicacion: Ubicacion?, motivo: MotivoSinUbicacion?) {
+        lugares += "${nuevo.clave}:${ubicacion?.latitud}:${motivo?.clave}"
+        registrar(accessToken, "estado:$ordenId:${nuevo.clave}")
+    }
+    override suspend fun firma(accessToken: String, ordenId: String): Firma? { registrar(accessToken, "firma"); return firma }
+    override suspend fun subirFirma(accessToken: String, empresaId: String, ordenId: String, userId: String, firmante: String, png: ByteArray): Firma {
+        registrar(accessToken, "subirfirma:$firmante:${png.size}")
+        return Firma("fi1", firmante, "$empresaId/$ordenId/firma.png", Instant.EPOCH)
+    }
+    override suspend fun guardarMotivoSinFirma(accessToken: String, ordenId: String, motivo: String?) = registrar(accessToken, "motivofirma:$motivo")
     override suspend fun pasos(accessToken: String, ordenId: String): List<PasoOrden> { registrar(accessToken, "pasos"); return pasos }
     override suspend fun marcarPaso(accessToken: String, pasoId: String, resultado: ResultadoPaso, observacion: String?) = registrar(accessToken, "paso:$pasoId:${resultado.clave}:$observacion")
     override suspend fun guardarNotas(accessToken: String, ordenId: String, notas: String?) = registrar(accessToken, "notas:$notas")
@@ -64,7 +76,40 @@ class ServicioEjecucionTest {
 
     @Test fun `terminar con todo resuelto completa la orden`() = runTest {
         val resuelto = pendiente.copy(resultado = ResultadoPaso.HECHO)
-        assertEquals(Resultado.Ok(EstadoOrden.COMPLETADA), servicio.avanzar(orden, listOf(resuelto)))
+        assertEquals(Resultado.Ok(EstadoOrden.COMPLETADA), servicio.avanzar(orden, listOf(resuelto), DatosAvance(hayFirma = true)))
+    }
+
+    @Test fun `terminar sin firma ni motivo avisa sin llamar al servidor`() = runTest {
+        val resuelto = pendiente.copy(resultado = ResultadoPaso.HECHO)
+        assertEquals(MensajesEjecucion.FALTA_FIRMA, (servicio.avanzar(orden, listOf(resuelto)) as Resultado.Error).mensaje)
+        assertEquals(MensajesEjecucion.FALTA_FIRMA, (servicio.avanzar(orden, listOf(resuelto), DatosAvance(motivoSinFirma = "   ")) as Resultado.Error).mensaje)
+        assertTrue(api.llamadas.isEmpty())
+        assertTrue(servicio.avanzar(orden, listOf(resuelto), DatosAvance(motivoSinFirma = "El cliente no estaba")) is Resultado.Ok)
+    }
+
+    @Test fun `al llegar y al terminar viaja la ubicacion o el motivo, y en camino nada`() = runTest {
+        val lugar = Ubicacion(-12.05, -77.04)
+        servicio.avanzar(orden.copy(estado = EstadoOrden.ASIGNADA), emptyList(), DatosAvance(ubicacion = lugar))
+        servicio.avanzar(orden.copy(estado = EstadoOrden.EN_CAMINO), emptyList(), DatosAvance(ubicacion = lugar))
+        servicio.avanzar(orden, emptyList(), DatosAvance(motivoSinUbicacion = MotivoSinUbicacion.DENEGADA, hayFirma = true))
+        assertEquals(listOf("en_camino:null:null", "en_ejecucion:-12.05:null", "completada:null:denegada"), api.lugares)
+    }
+
+    @Test fun `la firma pide nombre y dibujo antes de subir`() = runTest {
+        assertEquals(MensajesEjecucion.NOMBRE_FIRMANTE, (servicio.subirFirma("o1", "e1", "u1", "  ", byteArrayOf(1)) as Resultado.Error).mensaje)
+        assertEquals(MensajesEjecucion.FIRMA_VACIA, (servicio.subirFirma("o1", "e1", "u1", "Rosa", null) as Resultado.Error).mensaje)
+        assertEquals(MensajesEjecucion.FIRMA_VACIA, (servicio.subirFirma("o1", "e1", "u1", "Rosa", ByteArray(0)) as Resultado.Error).mensaje)
+        assertTrue(api.llamadas.isEmpty())
+        val f = (servicio.subirFirma("o1", "e1", "u1", "  Rosa Medina ", byteArrayOf(1, 2, 3)) as Resultado.Ok).valor
+        assertEquals("Rosa Medina", f.firmante)
+        assertEquals(listOf("subirfirma:Rosa Medina:3"), api.llamadas)
+    }
+
+    @Test fun `el motivo sin firma se recorta, se puede borrar y tiene limite`() = runTest {
+        assertEquals(Resultado.Ok<String?>("No estaba"), servicio.guardarMotivoSinFirma("o1", " No estaba "))
+        assertEquals(Resultado.Ok<String?>(null), servicio.guardarMotivoSinFirma("o1", "  "))
+        assertEquals(listOf("motivofirma:No estaba", "motivofirma:null"), api.llamadas)
+        assertEquals(MensajesEjecucion.MOTIVO_LARGO, (servicio.guardarMotivoSinFirma("o1", "a".repeat(501)) as Resultado.Error).mensaje)
     }
 
     @Test fun `una orden cerrada no avanza`() = runTest {

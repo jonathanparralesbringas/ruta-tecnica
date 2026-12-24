@@ -148,7 +148,7 @@ describe('Panel · catálogos y órdenes (modo ejemplo)', () => {
     await userEvent.selectOptions(screen.getByLabelText('Técnico (opcional)'), 'Carlos Mendoza');
     await userEvent.click(screen.getByRole('button', { name: 'Crear orden' }));
     expect(
-      await screen.findByRole('link', { name: /#3 · Edificio Torre Centro/ }),
+      await screen.findByRole('link', { name: /#4 · Edificio Torre Centro/ }),
     ).toBeInTheDocument();
   });
 
@@ -217,7 +217,7 @@ describe('Panel · flujo de órdenes (modo ejemplo)', () => {
   it('filtra por estado y busca por texto, y se puede limpiar', async () => {
     await entrarComo('supervisor');
     await screen.findByRole('heading', { name: 'Órdenes de trabajo' });
-    expect(await screen.findByText('2 órdenes')).toBeInTheDocument();
+    expect(await screen.findByText('3 órdenes')).toBeInTheDocument();
 
     await userEvent.selectOptions(screen.getByLabelText('Estado'), 'Pendiente');
     expect(await screen.findByText('1 orden')).toBeInTheDocument();
@@ -225,11 +225,11 @@ describe('Panel · flujo de órdenes (modo ejemplo)', () => {
     expect(screen.queryByRole('link', { name: /Edificio Torre Centro/ })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Limpiar filtros' }));
-    expect(await screen.findByText('2 órdenes')).toBeInTheDocument();
+    expect(await screen.findByText('3 órdenes')).toBeInTheDocument();
 
     await userEvent.type(screen.getByLabelText('Buscar'), 'torre');
     await userEvent.click(screen.getByRole('button', { name: 'Buscar' }));
-    expect(await screen.findByText('1 orden')).toBeInTheDocument();
+    expect(await screen.findByText('2 órdenes')).toBeInTheDocument();
     await userEvent.clear(screen.getByLabelText('Buscar'));
     await userEvent.type(screen.getByLabelText('Buscar'), 'zzz');
     await userEvent.click(screen.getByRole('button', { name: 'Buscar' }));
@@ -279,7 +279,58 @@ describe('Panel · flujo de órdenes (modo ejemplo)', () => {
       'Llevar escalera',
     );
     await userEvent.click(screen.getByRole('button', { name: 'Crear orden' }));
-    await userEvent.click(await screen.findByRole('link', { name: /#3 · Colegio Los Pinos/ }));
+    await userEvent.click(await screen.findByRole('link', { name: /#4 · Colegio Los Pinos/ }));
     expect(await screen.findByText('Llevar escalera')).toBeInTheDocument();
+  });
+});
+
+describe('Panel · evidencias de una orden (modo ejemplo)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    window.location.hash = '';
+  });
+
+  it('muestra checklist, materiales, fotos por etiqueta, firma y ubicación', async () => {
+    await entrarComo('supervisor', null);
+    await screen.findByRole('heading', { name: 'Órdenes de trabajo' });
+    irA('#/ordenes/o3');
+    expect(await screen.findByRole('heading', { name: 'Trabajo en campo' })).toBeInTheDocument();
+
+    expect(
+      within(screen.getByRole('list', { name: 'Checklist' })).getAllByRole('listitem'),
+    ).toHaveLength(3);
+    expect(screen.getByText('El filtro estaba muy sucio.')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('list', { name: 'Materiales' })).getByText(/Filtro de aire · 2/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Fotos: antes' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Fotos: después' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Fotos: durante' })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('region', { name: 'Firma del cliente' })).getByText(/Rosa Medina/),
+    ).toBeInTheDocument();
+
+    expect(screen.getByText(/Ubicación al llegar: a 35 m del sitio/)).toBeInTheDocument();
+    expect(screen.getByText(/Fuera de rango al terminar: a 330 m del sitio/)).toBeInTheDocument();
+  });
+
+  it('se amplía una foto con enlace de descarga y se cierra', async () => {
+    await entrarComo('supervisor', null);
+    await screen.findByRole('heading', { name: 'Órdenes de trabajo' });
+    irA('#/ordenes/o3');
+    const antes = within(await screen.findByRole('region', { name: 'Fotos: antes' }));
+    await userEvent.click(antes.getByRole('button', { name: /Ampliar foto antes/ }));
+    const visor = screen.getByRole('dialog', { name: 'Evidencia ampliada' });
+    expect(within(visor).getByRole('link', { name: 'Descargar' })).toHaveAttribute('download');
+    await userEvent.click(within(visor).getByRole('button', { name: 'Cerrar' }));
+    expect(screen.queryByRole('dialog', { name: 'Evidencia ampliada' })).not.toBeInTheDocument();
+  });
+
+  it('una orden sin trabajo en campo no muestra esa sección', async () => {
+    await entrarComo('supervisor', null);
+    await screen.findByRole('heading', { name: 'Órdenes de trabajo' });
+    irA('#/ordenes/o2');
+    await screen.findByRole('heading', { name: 'Historial' });
+    expect(screen.queryByRole('heading', { name: 'Trabajo en campo' })).not.toBeInTheDocument();
   });
 });

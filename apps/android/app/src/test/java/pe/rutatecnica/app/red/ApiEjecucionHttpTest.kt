@@ -147,4 +147,52 @@ class ApiEjecucionHttpTest {
         assertEquals("eq.m9", p.requestUrl!!.queryParameter("id"))
         assertNull(p.getHeader("x-origen"))
     }
+
+    @Test fun `la ubicacion viaja en cabeceras y no en el cuerpo`() = runTest {
+        servidor.enqueue(MockResponse().setBody("""[{"id":"o1"}]"""))
+        api.cambiarEstado("tok", "o1", EstadoOrden.EN_EJECUCION, pe.rutatecnica.app.ordenes.Ubicacion(-12.0464, -77.0428, 12f))
+        val p = servidor.takeRequest()
+        assertEquals("-12.046400", p.getHeader("x-latitud"))
+        assertEquals("-77.042800", p.getHeader("x-longitud"))
+        assertNull(p.getHeader("x-ubicacion"))
+        assertEquals("""{"estado":"en_ejecucion"}""", p.body.readUtf8())
+    }
+
+    @Test fun `sin ubicacion se manda el motivo`() = runTest {
+        servidor.enqueue(MockResponse().setBody("""[{"id":"o1"}]"""))
+        api.cambiarEstado("tok", "o1", EstadoOrden.COMPLETADA, null, pe.rutatecnica.app.ordenes.MotivoSinUbicacion.DENEGADA)
+        val p = servidor.takeRequest()
+        assertEquals("denegada", p.getHeader("x-ubicacion"))
+        assertNull(p.getHeader("x-latitud"))
+    }
+
+    @Test fun `subir la firma sube el PNG y registra la evidencia con el firmante`() = runTest {
+        servidor.enqueue(MockResponse().setBody("""{"Key":"x"}"""))
+        servidor.enqueue(MockResponse().setBody("""[{"id":"f1","firmante":"Rosa Medina","ruta_archivo":"e1/o1/firma-id-fijo.png","tomada_en":"2027-01-04T15:00:00+00:00"}]"""))
+        val f = api.subirFirma("tok", "e1", "o1", "u1", "Rosa Medina", byteArrayOf(1, 2, 3))
+        assertEquals("Rosa Medina", f.firmante)
+        val subida = servidor.takeRequest()
+        assertEquals("/storage/v1/object/evidencias/e1/o1/firma-id-fijo.png", subida.path)
+        assertEquals("image/png", subida.getHeader("Content-Type"))
+        val registro = servidor.takeRequest().body.readUtf8()
+        assertTrue(registro.contains(""""tipo":"firma"""") && registro.contains(""""firmante":"Rosa Medina""""))
+    }
+
+    @Test fun `la firma de la orden se lee y si no hay devuelve nulo`() = runTest {
+        servidor.enqueue(MockResponse().setBody("[]"))
+        assertNull(api.firma("t", "o1"))
+        servidor.enqueue(MockResponse().setBody("""[{"id":"f1","firmante":"Rosa","ruta_archivo":"e1/o1/f.png","tomada_en":"2027-01-04T15:00:00+00:00"}]"""))
+        assertEquals("Rosa", api.firma("t", "o1")!!.firmante)
+        servidor.takeRequest()
+        assertEquals("eq.firma", servidor.takeRequest().requestUrl!!.queryParameter("tipo"))
+    }
+
+    @Test fun `el motivo sin firma se guarda y se puede borrar`() = runTest {
+        servidor.enqueue(MockResponse().setBody("""[{"id":"o1"}]"""))
+        api.guardarMotivoSinFirma("t", "o1", "No estaba")
+        assertEquals("""{"motivo_sin_firma":"No estaba"}""", servidor.takeRequest().body.readUtf8())
+        servidor.enqueue(MockResponse().setBody("""[{"id":"o1"}]"""))
+        api.guardarMotivoSinFirma("t", "o1", null)
+        assertEquals("""{"motivo_sin_firma":null}""", servidor.takeRequest().body.readUtf8())
+    }
 }

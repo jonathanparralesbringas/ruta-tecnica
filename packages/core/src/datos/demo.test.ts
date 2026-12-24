@@ -162,9 +162,9 @@ describe('repositorio de demostración · flujo de órdenes', () => {
     for (let i = 0; i < 30; i++) await r.crearOrden(orden({ descripcion: `Trabajo ${i}` }));
     const p1 = await r.buscarOrdenes({ pagina: 1 });
     const p2 = await r.buscarOrdenes({ pagina: 2 });
-    expect(p1.total).toBe(32);
+    expect(p1.total).toBe(33);
     expect(p1.ordenes).toHaveLength(25);
-    expect(p2.ordenes).toHaveLength(7);
+    expect(p2.ordenes).toHaveLength(8);
     expect(p1.ordenes[0]!.numero).toBeGreaterThan(p2.ordenes[0]!.numero);
 
     expect((await r.buscarOrdenes({ pagina: 1, texto: 'trabajo 7' })).total).toBe(1);
@@ -175,7 +175,7 @@ describe('repositorio de demostración · flujo de órdenes', () => {
     ).toBe(true);
     expect((await r.buscarOrdenes({ pagina: 1, texto: 'AREQUIPA' })).total).toBeGreaterThan(0); // dirección
     expect((await r.buscarOrdenes({ pagina: 1, estado: 'asignada' })).total).toBe(1);
-    expect((await r.buscarOrdenes({ pagina: 1, tecnicoId: TECNICO.userId })).total).toBe(1);
+    expect((await r.buscarOrdenes({ pagina: 1, tecnicoId: TECNICO.userId })).total).toBe(2);
     expect((await r.buscarOrdenes({ pagina: 1, clienteId: 'c2' })).total).toBe(1);
     expect(
       (await r.buscarOrdenes({ pagina: 1, desde: '2000-01-01', hasta: '2000-01-02' })).total,

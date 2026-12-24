@@ -18,7 +18,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import android.Manifest
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.core.content.ContextCompat
+import pe.rutatecnica.app.datos.EstadoOrden
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,17 +72,86 @@ private fun Nota(texto: String, peligro: Boolean = false) {
 
 /** El botón grande que lleva la orden al siguiente estado, más los avisos de la última operación. */
 @Composable
-fun BotonDeAvance(orden: OrdenAgenda, estado: EstadoDetalle, alAvanzar: () -> Unit) {
+fun BotonDeAvance(
+    orden: OrdenAgenda,
+    estado: EstadoDetalle,
+    alAvanzar: () -> Unit,
+    alConfirmarRango: () -> Unit = {},
+    alCancelarRango: () -> Unit = {},
+) {
     val accion = Ejecucion.siguienteAccion(orden.estado)
+    val contexto = LocalContext.current
+    var explicando by rememberSaveable { mutableStateOf(false) }
+    var yaPreguntado by rememberSaveable { mutableStateOf(false) }
+    val permisos = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        // Con o sin permiso se sigue: sin él, la orden queda anotada «sin ubicación».
+        alAvanzar()
+    }
     estado.error?.let { Nota(it, peligro = true) }
     estado.aviso?.let { Nota(it) }
-    if (accion != null) BotonPrimario(accion.texto, onClick = alAvanzar, cargando = estado.ocupado, textoCargando = "Guardando…")
+    if (accion != null) {
+        val registraLugar = accion.destino == EstadoOrden.EN_EJECUCION || accion.destino == EstadoOrden.COMPLETADA
+        BotonPrimario(
+            accion.texto,
+            onClick = {
+                if (registraLugar && !tienePermisoUbicacion(contexto) && !yaPreguntado) explicando = true else alAvanzar()
+            },
+            cargando = estado.ocupado,
+            textoCargando = if (registraLugar) "Buscando ubicación…" else "Guardando…",
+        )
+    }
+    if (explicando) {
+        AlertDialog(
+            onDismissRequest = { explicando = false },
+            title = { Text("Ubicación para verificar la visita") },
+            text = {
+                Text(
+                    "Al llegar y al terminar necesitamos saber dónde estás para confirmar la visita al sitio. " +
+                        "Solo se lee en ese momento; no te seguimos durante el día. " +
+                        "Si prefieres no darla, puedes continuar igual: quedará anotado.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    explicando = false
+                    yaPreguntado = true
+                    permisos.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                }) { Text("Permitir ubicación") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    explicando = false
+                    yaPreguntado = true
+                    alAvanzar()
+                }) { Text("Ahora no") }
+            },
+        )
+    }
+    estado.avisoRango?.let { aviso ->
+        val aproximada = aviso.precisionM?.takeIf { it > 100f }?.let { " (la precisión del GPS es de unos ${it.toInt()} m)" }.orEmpty()
+        AlertDialog(
+            onDismissRequest = alCancelarRango,
+            title = { Text("Parece que estás lejos del sitio") },
+            text = {
+                Text(
+                    "Según el GPS estás a ${aviso.distanciaM} m del sitio$aproximada; el límite es ${pe.rutatecnica.app.ordenes.Geo.RANGO_M} m. " +
+                        "Si de verdad estás en el sitio, continúa: quedará marcado como fuera de rango.",
+                )
+            },
+            confirmButton = { TextButton(onClick = alConfirmarRango) { Text("Continuar de todos modos") } },
+            dismissButton = { TextButton(onClick = alCancelarRango) { Text("Cancelar") } },
+        )
+    }
 }
+
+internal fun tienePermisoUbicacion(contexto: android.content.Context): Boolean =
+    ContextCompat.checkSelfPermission(contexto, Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+        ContextCompat.checkSelfPermission(contexto, Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
 
 @Composable
 fun SeccionesEjecucion(orden: OrdenAgenda, modelo: ModeloDetalle, estado: EstadoDetalle) {
     val activa = Ejecucion.puedeRegistrar(orden.estado)
-    if (!activa && estado.pasos.isEmpty() && estado.materiales.isEmpty() && estado.fotos.isEmpty() && orden.notasTecnico.isNullOrBlank()) {
+    if (!activa && estado.pasos.isEmpty() && estado.materiales.isEmpty() && estado.fotos.isEmpty() && orden.notasTecnico.isNullOrBlank() && estado.firma == null && estado.motivoSinFirmaGuardado.isBlank()) {
         if (orden.estado.ordinal in 1..2) {
             Text(
                 "Los pasos, las notas, los materiales y las fotos se habilitan cuando inicies el trabajo.",
@@ -91,6 +165,7 @@ fun SeccionesEjecucion(orden: OrdenAgenda, modelo: ModeloDetalle, estado: Estado
     Fotos(estado.fotos, activa, estado.subiendoFoto, modelo)
     Materiales(estado.materiales, activa, estado.ocupado, modelo)
     Notas(estado, activa, modelo)
+    TarjetaFirma(orden, estado, activa, modelo)
 }
 
 @Composable

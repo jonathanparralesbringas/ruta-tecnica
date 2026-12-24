@@ -52,6 +52,7 @@ class ApiOrdenesHttp(
         val descripcion: String? = null,
         val observaciones: String? = null,
         @SerialName("notas_tecnico") val notasTecnico: String? = null,
+        @SerialName("motivo_sin_firma") val motivoSinFirma: String? = null,
         val clientes: FilaCliente? = null,
         val sitios: FilaSitio? = null,
         @SerialName("tipos_servicio") val tipo: FilaTipo? = null,
@@ -104,12 +105,13 @@ class ApiOrdenesHttp(
             sitio = Sitio(s.nombre, s.direccion, s.referencia, s.latitud, s.longitud, s.contactoNombre, s.contactoTelefono),
             tipoServicio = f.tipo?.nombre,
             notasTecnico = f.notasTecnico,
+            motivoSinFirma = f.motivoSinFirma,
         )
     }
 
     private companion object {
         const val COLUMNAS =
-            "id,numero,estado,prioridad,programada_para,descripcion,observaciones,notas_tecnico," +
+            "id,numero,estado,prioridad,programada_para,descripcion,observaciones,notas_tecnico,motivo_sin_firma," +
                 "clientes(nombre,telefono)," +
                 "sitios(nombre,direccion,referencia,latitud,longitud,contacto_nombre,contacto_telefono)," +
                 "tipos_servicio(nombre)"
