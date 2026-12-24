@@ -6,6 +6,12 @@ coverage/
 !.env.example
 *.log
 .DS_Store
-android/
 *.keystore
 *.jks
+
+# App Android (Gradle)
+.gradle/
+local.properties
+supabase.properties
+*.apk
+apk/

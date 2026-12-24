@@ -1,37 +1,8 @@
-import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
-import { PGlite } from '@electric-sql/pglite';
+import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-
-const CARPETA = join(import.meta.dirname, '..', '..', 'supabase', 'migrations');
-
-/** Lo mínimo que Supabase ya trae y que las migraciones dan por hecho. */
-const ENTORNO_SUPABASE = `
-  create schema if not exists auth;
-  create table auth.users (id uuid primary key default gen_random_uuid(), email text);
-  create or replace function auth.uid() returns uuid language sql stable as
-    $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-  do $$ begin
-    if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated; end if;
-    if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
-  end $$;
-  grant usage on schema public, auth to authenticated, anon;
-  alter default privileges in schema public grant all on tables to authenticated;
-  alter default privileges in schema public grant all on sequences to authenticated;
-`;
+import { crearBase } from './ayuda';
 
 let db: PGlite;
-
-async function comoUsuario<T>(userId: string | null, consulta: () => Promise<T>): Promise<T> {
-  await db.exec(
-    `set role authenticated; select set_config('request.jwt.claim.sub', '${userId ?? ''}', false);`,
-  );
-  try {
-    return await consulta();
-  } finally {
-    await db.exec(`reset role; select set_config('request.jwt.claim.sub', '', false);`);
-  }
-}
 
 const EMPRESA = '11111111-1111-4111-8111-111111111111';
 const OTRA_EMPRESA = '22222222-2222-4222-8222-222222222222';
@@ -39,12 +10,7 @@ const ANA = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const BETO = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
 beforeAll(async () => {
-  db = new PGlite();
-  await db.exec(ENTORNO_SUPABASE);
-  const archivos = readdirSync(CARPETA)
-    .filter((f) => f.endsWith('.sql'))
-    .sort();
-  for (const a of archivos) await db.exec(readFileSync(join(CARPETA, a), 'utf8'));
+  db = await crearBase();
 
   await db.exec(`
     insert into auth.users (id, email) values ('${ANA}', 'ana@empresa.pe'), ('${BETO}', 'beto@empresa.pe');
@@ -159,61 +125,5 @@ describe('reglas de integridad', () => {
       db.exec(`insert into evidencias (empresa_id, orden_id, tipo, etiqueta, ruta_archivo)
                values ('${EMPRESA}', '${rows[0]!.id}', 'firma', 'antes', 'x.png')`),
     ).rejects.toThrow(/check/i);
-  });
-});
-
-describe('seguridad por defecto (antes de las políticas del Sprint 2)', () => {
-  it('un usuario autenticado solo puede leer su propio perfil', async () => {
-    const filas = await comoUsuario(
-      ANA,
-      async () => (await db.query<{ id: string }>(`select id from perfiles`)).rows,
-    );
-    expect(filas.map((f) => f.id)).toEqual([ANA]);
-  });
-
-  it('sin sesión no se lee ningún perfil', async () => {
-    const filas = await comoUsuario(
-      null,
-      async () => (await db.query(`select id from perfiles`)).rows,
-    );
-    expect(filas).toEqual([]);
-  });
-
-  it.each([
-    'ordenes',
-    'clientes',
-    'sitios',
-    'empresas',
-    'evidencias',
-    'eventos_orden',
-    'tipos_servicio',
-  ])('un técnico no puede leer la tabla %s', async (tabla) => {
-    const filas = await comoUsuario(
-      ANA,
-      async () => (await db.query(`select * from ${tabla}`)).rows,
-    );
-    expect(filas).toEqual([]);
-  });
-
-  it('un técnico no puede crear ni modificar órdenes', async () => {
-    await expect(
-      comoUsuario(ANA, () =>
-        db.exec(`insert into ordenes (empresa_id, cliente_id, sitio_id, programada_para)
-                 values ('${EMPRESA}', 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', now())`),
-      ),
-    ).rejects.toThrow(/row-level security/i);
-    const cambiadas = await comoUsuario(
-      ANA,
-      async () => (await db.query(`update ordenes set prioridad = 'urgente' returning id`)).rows,
-    );
-    expect(cambiadas).toEqual([]);
-  });
-
-  it('un técnico no puede cambiar su propio rol', async () => {
-    const cambiadas = await comoUsuario(
-      ANA,
-      async () => (await db.query(`update perfiles set rol = 'admin' returning id`)).rows,
-    );
-    expect(cambiadas).toEqual([]);
   });
 });

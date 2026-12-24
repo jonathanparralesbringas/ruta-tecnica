@@ -12,7 +12,6 @@
     "node": "\u003e=20"
   },
   "scripts": {
-    "dev:mobile": "npm run dev -w @ruta/mobile",
     "dev:panel": "npm run dev -w @ruta/panel",
     "lint": "eslint .",
     "format": "prettier --write .",

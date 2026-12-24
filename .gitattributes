@@ -1,0 +1,4 @@
+# El script de Gradle debe conservar saltos de línea LF o falla en Linux (integración continua).
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf

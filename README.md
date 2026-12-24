@@ -1,18 +1,20 @@
 # Ruta Técnica
 
-App móvil y panel web para empresas de servicios en campo (internet, mantenimiento, aire acondicionado, ascensores): el supervisor programa y asigna órdenes, el técnico las ejecuta con checklist, fotos y firma del cliente, **incluso sin internet**.
+App Android nativa (Kotlin) y panel web para empresas de servicios en campo (internet, mantenimiento, aire acondicionado, ascensores): el supervisor programa y asigna órdenes, el técnico las ejecuta con checklist, fotos y firma del cliente, **incluso sin internet**.
 
-> Proyecto de portafolio con datos ficticios. Plan completo (épicas, sprints e historias): `../Sprints y Epicas - App de Tecnicos.xlsx`.
+> Proyecto de portafolio con datos ficticios. Plan completo (épicas, sprints e historias): `../Sprints y Epicas - App de Tecnicos v2 (Kotlin).xlsx`.
 
 ## Estado
 
-Sprint 1 de 10 · Cimientos: repositorio, integración continua, modelo de datos, sistema de diseño e inicio de sesión.
+Sprint 2 de 11 · App Android en Kotlin con inicio de sesión y APK de prueba, y políticas de acceso por rol (RLS) en la base de datos.
+
+Cada sprint termina con un APK instalable que se prueba en un teléfono real (no en el emulador).
 
 ## Estructura
 
 | Carpeta         | Contenido                                                                 |
 | --------------- | ------------------------------------------------------------------------- |
-| `apps/mobile`   | App del técnico (React + TypeScript + Vite, empaquetada con Capacitor)    |
+| `apps/android`  | App del técnico: Android nativo con Kotlin y Jetpack Compose              |
 | `apps/panel`    | Panel web del supervisor y el administrador                               |
 | `packages/core` | Lógica compartida: sesión, roles, validaciones, conexión con Supabase     |
 | `packages/ui`   | Sistema de diseño: tokens, componentes y pantalla de acceso               |
@@ -22,19 +24,28 @@ Sprint 1 de 10 · Cimientos: repositorio, integración continua, modelo de datos
 
 ## Cómo ejecutarlo
 
-Requisitos: Node 20 o superior.
+### Panel web (Node 20 o superior)
 
 ```powershell
 npm install
-copy .env.example apps\mobile\.env.local
 copy .env.example apps\panel\.env.local
-npm run dev:mobile   # http://localhost:5173
 npm run dev:panel    # http://localhost:5174
 ```
 
-Con `VITE_MODO_DEMO=1` (por defecto en `.env.example`) todo funciona sin servidor, con usuarios ficticios en memoria: `tecnico@`, `supervisor@` y `admin@` `demo.rutatecnica.test`. La contraseña de ejemplo está en `packages/core/src/auth-demo.ts`.
+Con `VITE_MODO_DEMO=1` (por defecto en `.env.example`) el panel funciona sin servidor, con usuarios ficticios en memoria. Para usar Supabase de verdad: aplica `supabase/migrations/*.sql` en orden, deja `VITE_MODO_DEMO` vacío y completa `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` (la llave pública).
 
-Para usar Supabase de verdad: crea un proyecto, aplica `supabase/migrations/*.sql`, completa `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`, y crea los usuarios de ejemplo con `scripts/seed-demo-users.mjs`.
+### App Android (JDK 17 o superior y Android SDK)
+
+```powershell
+cd apps\android
+copy supabase.properties.example supabase.properties   # y completa la URL y la llave pública
+.\gradlew testDebugUnitTest                            # pruebas de unidad
+.\gradlew apkDePrueba -Psprint=2                       # deja el APK en apk\ruta-tecnica-sprint2-debug.apk
+```
+
+Instala el APK en un teléfono real (por cable con `adb install -r`, o copiándolo al teléfono). La app es solo para el rol técnico.
+
+Usuarios de ejemplo: `tecnico@`, `supervisor@` y `admin@` `demo.rutatecnica.test`; la contraseña de ejemplo está en `packages/core/src/auth-demo.ts`.
 
 ## Calidad
 
@@ -44,7 +55,8 @@ npm run check   # estilo, tipos, pruebas y compilación, igual que la integraci�
 
 ## Decisiones principales
 
-- **Seguridad por defecto:** todas las tablas tienen RLS activado y sin políticas; el acceso se abre de forma explícita por rol (Sprint 2).
+- **Seguridad en la base de datos, no en la interfaz:** RLS activado en todas las tablas y 27 políticas por rol (técnico, supervisor, administrador) probadas con 45 pruebas que intentan lo que cada rol _no_ debe poder. Un técnico solo ve y avanza sus órdenes; las evidencias y la bitácora no se editan ni se borran.
+- **App nativa con sesión cifrada** (Keystore de Android) que abre sin internet; con internet confirma que la cuenta sigue activa.
 - **Un solo mensaje de error de acceso** para correo o contraseña incorrectos, para no revelar qué cuentas existen.
 - **Contraste AA verificado por pruebas** sobre los colores del sistema de diseño.
 - Más en [`docs/`](docs/).
