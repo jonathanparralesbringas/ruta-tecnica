@@ -25,7 +25,6 @@ const CE2 = 'c0000000-0000-4000-8000-0000000000e2';
 const SE2 = 'd0000000-0000-4000-8000-0000000000e2';
 
 let orden1 = '';
-let ordenE2 = '';
 
 beforeAll(async () => {
   db = await crearBase();
@@ -53,7 +52,7 @@ beforeAll(async () => {
       )
     )[0]!.id;
   orden1 = await crear(SUPER, C1, S1, TEC);
-  ordenE2 = await crear(SUPER_E2, CE2, SE2, TEC_E2);
+  await crear(SUPER_E2, CE2, SE2, TEC_E2); // la otra empresa también tiene su orden
   await como(TEC, () => db.exec(`update ordenes set estado='en_camino' where id='${orden1}'`));
   await como(TEC, () => db.exec(`update ordenes set estado='en_ejecucion' where id='${orden1}'`));
   await como(TEC, async () => {

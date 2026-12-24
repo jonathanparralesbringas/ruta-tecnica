@@ -105,6 +105,5 @@ describe.skipIf(!vivo)('punta a punta contra Supabase real', () => {
     const pdf = await generarPdfOrden(detalle, cargarImagenDeRed);
     expect(performance.now() - t0).toBeLessThan(5000);
     expect(pdf.size).toBeGreaterThan(3000);
-    console.log(`E2E OK: orden #${detalle.numero}, PDF ${pdf.size} bytes`);
   }, 60_000);
 });
