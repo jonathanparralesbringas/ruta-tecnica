@@ -31,6 +31,13 @@ jobs:
         run: npm run typecheck
       - name: Pruebas
         run: npm test
+      - name: Dependencias sin vulnerabilidades altas ni críticas (npm)
+        run: npm audit --audit-level=high
+      - name: Sin llaves secretas en el repositorio
+        run: |
+          if git grep -nIE "(sb_secret_|-----BEGIN [A-Z ]*PRIVATE KEY|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\.)" -- . ':!package-lock.json'; then
+            echo "Hay algo que parece una llave secreta."; exit 1
+          fi
       - name: Compilación
         run: npm run build
 

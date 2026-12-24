@@ -573,3 +573,133 @@ class ComentariosTest {
         assertTrue("tardó $ms ms", ms < 2000)
     }
 }
+
+/** Un servidor al que se le puede cortar el internet a mitad de un envío, con o sin que alcance a guardar lo recibido. */
+internal class ServidorInestable(private val base: EjecucionFalsa) : pe.rutatecnica.app.red.ApiEjecucion by base {
+    var sinRed = false
+    var intento = 0
+    var cortarEn = -1
+    var perderRespuesta = false
+    /** Cuántas veces llegó cada cosa, por su identificador. */
+    val recibidos = linkedMapOf<String, Int>()
+
+    private suspend fun <T> pasar(clave: String, f: suspend () -> T): T {
+        if (sinRed) throw ErrorApi(TipoErrorApi.RED)
+        intento++
+        val corta = intento == cortarEn
+        if (corta && !perderRespuesta) throw ErrorApi(TipoErrorApi.RED)
+        val r = f()
+        recibidos[clave] = (recibidos[clave] ?: 0) + 1
+        if (corta) throw ErrorApi(TipoErrorApi.RED)
+        return r
+    }
+
+    override suspend fun comentar(accessToken: String, ordenId: String, id: String, texto: String) =
+        pasar("comentario:$id") { base.comentar(accessToken, ordenId, id, texto) }
+    override suspend fun reportarIncidente(accessToken: String, ordenId: String, id: String, motivo: String) =
+        pasar("incidente:$id") { base.reportarIncidente(accessToken, ordenId, id, motivo) }
+    override suspend fun agregarMaterial(accessToken: String, ordenId: String, nombre: String, cantidad: Double, unidad: String?, id: String?) =
+        pasar("material:$id") { base.agregarMaterial(accessToken, ordenId, nombre, cantidad, unidad, id) }
+    override suspend fun guardarNotas(accessToken: String, ordenId: String, notas: String?) =
+        pasar("notas:$ordenId") { base.guardarNotas(accessToken, ordenId, notas) }
+    override suspend fun subirFoto(accessToken: String, empresaId: String, ordenId: String, userId: String, etiqueta: pe.rutatecnica.app.datos.EtiquetaFoto, jpeg: ByteArray, evidenciaId: String?) =
+        pasar("foto:$evidenciaId") { base.subirFoto(accessToken, empresaId, ordenId, userId, etiqueta, jpeg, evidenciaId) }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class CortesDeInternetTest {
+    private val base = EjecucionFalsa()
+    private val servidor = ServidorInestable(base)
+    private val cola = ColaEnMemoria()
+    private val archivos = ArchivosEnMemoria()
+    private var ids = 0
+    private val ahora = Instant.parse("2027-01-04T15:00:00Z")
+
+    private fun servicioCola() = ServicioCola(cola, archivos, { "u1" }, { })
+    private fun servicio(c: ServicioCola = servicioCola()) = ServicioEjecucion({ "t" }, servidor, null, c, { "id${++ids}" }, { ahora })
+    private fun procesador() = ProcesadorCola({ "t" }, servidor, cola, archivos, { ahora }, { it })
+
+    /** Cuatro cambios hechos sin señal: comentario, incidente, material y notas. */
+    private suspend fun trabajoSinSenal(s: ServicioEjecucion) {
+        servidor.sinRed = true
+        s.comentar("o1", "Llegué")
+        s.reportarIncidente("o1", "Falta escalera")
+        s.agregarMaterial("o1", "Cable", "2", "m")
+        s.guardarNotas("o1", "Todo bien")
+        servidor.sinRed = false
+        assertEquals(4, cola.filas.size)
+    }
+
+    @Test fun `si se corta a mitad del envio lo ya enviado no se repite y el resto llega despues`() = runTest {
+        trabajoSinSenal(servicio())
+        servidor.cortarEn = 3 // se cae justo al tercer envío, antes de que llegue
+        val p = procesador()
+        val r1 = p.procesar("u1")
+        assertEquals(2, r1.enviadas)
+        assertTrue(r1.sinConexion)
+        assertEquals(2, cola.filas.size)
+        servidor.cortarEn = -1
+        val r2 = p.procesar("u1")
+        assertEquals(2, r2.enviadas)
+        assertEquals(0, cola.filas.size)
+        assertEquals(4, servidor.recibidos.size)
+        assertTrue("algo llegó más de una vez: ${servidor.recibidos}", servidor.recibidos.values.all { it == 1 })
+    }
+
+    @Test fun `si la respuesta se pierde se reenvia con el mismo identificador y no se inventa uno nuevo`() = runTest {
+        trabajoSinSenal(servicio())
+        servidor.cortarEn = 2
+        servidor.perderRespuesta = true // el servidor guardó el incidente pero la app no se enteró
+        val p = procesador()
+        assertTrue(p.procesar("u1").sinConexion)
+        servidor.cortarEn = -1
+        p.procesar("u1")
+        assertEquals(0, cola.filas.size)
+        // siguen siendo 4 cosas distintas: lo reenviado lleva el mismo id, así el servidor lo reconoce y no lo duplica
+        assertEquals(4, servidor.recibidos.size)
+        assertEquals(2, servidor.recibidos.entries.first { it.key.startsWith("incidente:") }.value)
+        assertEquals(1, servidor.recibidos.entries.first { it.key.startsWith("comentario:") }.value)
+    }
+
+    @Test fun `al reiniciar la app lo pendiente sigue ahi y se envia`() = runTest {
+        trabajoSinSenal(servicio())
+        servidor.cortarEn = 2
+        procesador().procesar("u1")
+        // «reinicio»: se crean de nuevo todos los objetos, pero la cola y los archivos (el disco) son los mismos
+        val reiniciado = servicio()
+        assertEquals(3, reiniciado.comentariosPendientes("o1").size + cola.filas.count { it.second.operacion !is Operacion.Comentar })
+        servidor.cortarEn = -1
+        val r = procesador().procesar("u1")
+        assertEquals(0, cola.filas.size)
+        assertEquals(3, r.enviadas)
+        assertEquals(4, servidor.recibidos.size)
+    }
+
+    @Test fun `la foto sobrevive a un corte y se sube una sola vez`() = runTest {
+        val s = servicio()
+        servidor.sinRed = true
+        s.subirFoto("o1", "e1", "u1", pe.rutatecnica.app.datos.EtiquetaFoto.ANTES, byteArrayOf(1, 2, 3), 0)
+        servidor.sinRed = false
+        assertEquals(1, archivos.guardados.size)
+        servidor.cortarEn = 1
+        servidor.perderRespuesta = true
+        val p = procesador()
+        assertTrue(p.procesar("u1").sinConexion)
+        assertEquals(1, archivos.guardados.size) // el archivo no se borra hasta confirmar el envío
+        assertEquals(1, cola.filas.size)
+        servidor.cortarEn = -1
+        assertEquals(1, p.procesar("u1").enviadas)
+        assertEquals(0, archivos.guardados.size)
+        assertEquals(1, servidor.recibidos.size)
+        assertEquals(2, servidor.recibidos.values.single()) // mismo id las dos veces: el servidor no crea otra foto
+    }
+
+    @Test fun `pasar varias veces por la cola no envia nada dos veces`() = runTest {
+        trabajoSinSenal(servicio())
+        val p = procesador()
+        repeat(3) { p.procesar("u1") }
+        assertEquals(0, cola.filas.size)
+        assertEquals(4, servidor.recibidos.size)
+        assertTrue(servidor.recibidos.values.all { it == 1 })
+    }
+}

@@ -51,25 +51,25 @@ export function filasDeExcel(ordenes: Orden[]): (string | number | Date | null)[
   ]);
 }
 
-/** El archivo .xlsx con las órdenes. ExcelJS pesa, así que solo se carga al exportar. */
+const ANCHOS = [8, 14, 12, 28, 24, 22, 24, 18, 44];
+
+/** El archivo .xlsx con las órdenes (cabecera en negrita, fechas con formato de fecha, columnas con ancho útil). */
 export async function generarExcel(ordenes: Orden[]): Promise<Blob> {
-  const { Workbook } = await import('exceljs');
-  const libro = new Workbook();
-  libro.creator = 'Ruta Técnica';
-  const hoja = libro.addWorksheet('Órdenes', { views: [{ state: 'frozen', ySplit: 1 }] });
-  hoja.columns = COLUMNAS.map((c, i) => ({
-    header: c,
-    key: String(i),
-    width: [8, 14, 12, 28, 24, 22, 24, 18, 44][i]!,
-  }));
-  hoja.getRow(1).font = { bold: true };
-  hoja.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: COLUMNAS.length } };
-  for (const fila of filasDeExcel(ordenes)) hoja.addRow(fila);
-  hoja.getColumn(8).numFmt = 'dd/mm/yyyy hh:mm';
-  const datos = await libro.xlsx.writeBuffer();
-  return new Blob([datos], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
+  // La biblioteca se carga solo al exportar; la variante de un solo hilo no necesita archivos aparte.
+  const { default: escribir } = await import('write-excel-file/universal-single-thread');
+  const cabecera = COLUMNAS.map((c) => ({ value: c, fontWeight: 'bold' as const }));
+  const filas = filasDeExcel(ordenes).map((fila) =>
+    fila.map((v) => {
+      if (v === null) return null;
+      if (v instanceof Date) return { type: Date, value: v, format: 'dd/mm/yyyy hh:mm' };
+      if (typeof v === 'number') return { type: Number, value: v };
+      return { type: String, value: v };
+    }),
+  );
+  return escribir([cabecera, ...filas], {
+    columns: ANCHOS.map((width) => ({ width })),
+    stickyRowsCount: 1,
+  }).toBlob();
 }
 
 export const nombreArchivoExcel = (hoy: Date = new Date()) =>

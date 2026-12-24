@@ -50,18 +50,21 @@ describe('exportar a Excel', () => {
     expect(MAX_FILAS_EXCEL).toBeGreaterThan(230);
   });
 
-  it('genera un .xlsx de verdad (un zip) con la cabecera y las filas', async () => {
-    const blob = await generarExcel([orden(1), orden(2)]);
+  it('genera un .xlsx de verdad (un zip) con la cabecera, las filas y la fecha como fecha', async () => {
+    const blob = await generarExcel([orden(1), orden(2, { tecnicoNombre: 'Ana' })]);
     expect(blob.type).toContain('spreadsheetml');
     const bytes = new Uint8Array(await blob.arrayBuffer());
     expect(String.fromCharCode(bytes[0]!, bytes[1]!)).toBe('PK');
-    const ExcelJS = (await import('exceljs')).default;
-    const libro = new ExcelJS.Workbook();
-    await libro.xlsx.load(bytes.buffer as ArrayBuffer);
-    const hoja = libro.getWorksheet('Órdenes')!;
-    expect(hoja.getRow(1).getCell(1).value).toBe('N.º');
-    expect(hoja.rowCount).toBe(3);
-    expect(hoja.getRow(2).getCell(4).value).toBe('Clínica Sol');
-    expect(hoja.getRow(2).getCell(8).value).toBeInstanceOf(Date);
+    const { unzipSync, strFromU8 } = await import('fflate');
+    const archivos = unzipSync(bytes);
+    const texto = Object.entries(archivos)
+      .filter(([n]) => n.endsWith('.xml'))
+      .map(([, d]) => strFromU8(d))
+      .join('\n');
+    for (const esperado of ['N.º', 'Clínica Sol', 'Ana', 'Programada para'])
+      expect(texto).toContain(esperado);
+    // la fecha se guarda como número de fecha de Excel con su formato, no como texto
+    expect(texto).toContain('dd/mm/yyyy hh:mm');
+    expect(texto).toMatch(/<c [^>]*><v>\d{5}\.\d+<\/v>/);
   });
 });

@@ -155,7 +155,12 @@ describe('técnico', () => {
   it('no puede borrar órdenes', async () => {
     const r = await como(
       TEC1,
-      async () => (await db.query(`delete from ordenes where id = '${O1}' returning id`)).rows,
+      async () =>
+        (
+          await db
+            .query(`delete from ordenes where id = '${O1}' returning id`)
+            .catch(() => ({ rows: [] }))
+        ).rows, // sin permiso de borrado o sin filas: ninguna se borra
     );
     expect(r).toEqual([]);
   });
@@ -249,7 +254,8 @@ describe('evidencias y bitácora', () => {
       );
       const b = await como(
         quien,
-        async () => (await db.query(`delete from evidencias returning id`)).rows,
+        async () =>
+          (await db.query(`delete from evidencias returning id`).catch(() => ({ rows: [] }))).rows, // sin permiso de borrado o sin filas: ninguna se borra
       );
       expect(a).toEqual([]);
       expect(b).toEqual([]);
@@ -272,7 +278,9 @@ describe('evidencias y bitácora', () => {
       expect(
         await como(
           quien,
-          async () => (await db.query(`delete from eventos_orden returning id`)).rows,
+          async () =>
+            (await db.query(`delete from eventos_orden returning id`).catch(() => ({ rows: [] })))
+              .rows, // sin permiso de borrado o sin filas: ninguna se borra
         ),
       ).toEqual([]);
     }
@@ -392,7 +400,12 @@ describe('supervisor', () => {
   it('no puede borrar órdenes', async () => {
     const r = await como(
       SUPER,
-      async () => (await db.query(`delete from ordenes where id = '${O2}' returning id`)).rows,
+      async () =>
+        (
+          await db
+            .query(`delete from ordenes where id = '${O2}' returning id`)
+            .catch(() => ({ rows: [] }))
+        ).rows, // sin permiso de borrado o sin filas: ninguna se borra
     );
     expect(r).toEqual([]);
   });

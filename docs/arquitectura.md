@@ -1,4 +1,4 @@
-# Arquitectura (Sprint 9)
+# Arquitectura (Sprint 10)
 
 ```
 apps/android (Kotlin + Compose) ──── REST (Auth + PostgREST) ───┐
@@ -70,6 +70,9 @@ apps/panel (React) ─► @ruta/core ─► supabase-js ────────
 55. **Comentarios.** Tabla `comentarios` solo de agregar (no se editan ni se borran, así queda un registro fiel); el autor, la empresa y la hora los pone el servidor, no quien escribe. La app elige el id para que un comentario hecho sin conexión no se duplique al reenviarse, igual que los incidentes. Avisan a la otra parte por la tabla `notificaciones`.
 56. **Mapa.** `mapa_del_dia(día)` devuelve los sitios con coordenadas, cuántos no las tienen y la última ubicación de cada técnico ese día (la que mandó al llegar o terminar una orden: la app no rastrea en segundo plano, a propósito, por batería y privacidad). Leaflet con mosaicos de OpenStreetMap, cargado solo al abrir el mapa.
 57. **Historial de un cliente o sitio** reutiliza la búsqueda de órdenes, sin tabla nueva.
+58. **Permisos mínimos y vigilados.** El rol de la API solo borra en seis tablas con política de borrado; no puede vaciar tablas, y los visitantes sin sesión no ejecutan ninguna función. Una prueba recorre el catálogo de la base (no una lista escrita a mano), así una tabla o función nueva sin protección rompe la integración continua.
+59. **Pruebas de cortes de internet con un servidor que se cae a propósito.** Un servidor falso puede cortar antes de recibir o después de guardar (respuesta perdida). La garantía que se prueba: lo reenviado lleva siempre el mismo identificador, así el servidor real lo reconoce y no duplica.
+60. **Prueba de punta a punta contra el Supabase real, a mano.** `tests/e2e` no corre sola (deja una orden de prueba y usa cuentas demo); la integración continua cubre el mismo recorrido en la base simulada.
 
 ## Pendiente por diseñar
 
