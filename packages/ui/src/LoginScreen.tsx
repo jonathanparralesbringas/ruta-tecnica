@@ -12,9 +12,11 @@ export interface LoginScreenProps {
   onEntrar(email: string, password: string): Promise<RespuestaAcceso>;
   /** Texto pequeño al pie (por ejemplo, aviso del modo de ejemplo). */
   pie?: string | undefined;
+  /** Si se da, muestra el enlace «¿Olvidaste tu contraseña?». */
+  onOlvide?: (() => void) | undefined;
 }
 
-export function LoginScreen({ subtitulo, onEntrar, pie }: LoginScreenProps) {
+export function LoginScreen({ subtitulo, onEntrar, pie, onOlvide }: LoginScreenProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [cargando, setCargando] = useState(false);
@@ -75,6 +77,11 @@ export function LoginScreen({ subtitulo, onEntrar, pie }: LoginScreenProps) {
           <Button type="submit" bloque cargando={cargando}>
             {cargando ? 'Entrando…' : 'Entrar'}
           </Button>
+          {onOlvide ? (
+            <Button variante="suave" bloque onClick={onOlvide}>
+              ¿Olvidaste tu contraseña?
+            </Button>
+          ) : null}
         </form>
       </Card>
       {pie ? <p className="rt-pie">{pie}</p> : null}

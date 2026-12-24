@@ -1,14 +1,23 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { crearAlmacenSesion, NOMBRE_ROL, type Rol, type Servicios } from '@ruta/core';
-import { Button, Card, LoginScreen, Logo, StatusTag } from '@ruta/ui';
+import { Button, Card, LoginScreen, Logo } from '@ruta/ui';
+import { Panel } from './Panel';
+import { NuevaClave, PedirEnlace } from './Recuperacion';
 
 /** El panel es para quienes coordinan; el técnico trabaja desde la app móvil. */
 const ROLES_PERMITIDOS: readonly Rol[] = ['supervisor', 'admin'];
 
-export function App({ servicios }: { servicios: Servicios }) {
+export type Enlace = 'recuperacion' | 'vencido' | null;
+
+export function App({ servicios, enlace = null }: { servicios: Servicios; enlace?: Enlace }) {
   const { auth, modo } = servicios;
   const almacen = useMemo(() => crearAlmacenSesion(auth), [auth]);
   const { cargando, sesion } = useSyncExternalStore(almacen.subscribe, almacen.getSnapshot);
+  const [pantalla, setPantalla] = useState<'entrar' | 'olvide'>(
+    enlace === 'vencido' ? 'olvide' : 'entrar',
+  );
+  const [recuperando, setRecuperando] = useState(enlace === 'recuperacion');
+  const repo = useMemo(() => (sesion ? servicios.datos(sesion) : null), [servicios, sesion]);
 
   if (cargando) {
     return (
@@ -18,11 +27,34 @@ export function App({ servicios }: { servicios: Servicios }) {
     );
   }
 
-  if (!sesion) {
+  // Se abrió el enlace del correo: primero se fija la contraseña nueva.
+  if (recuperando) {
+    return (
+      <NuevaClave
+        auth={auth}
+        onListo={() => {
+          history.replaceState(null, '', window.location.pathname + window.location.search);
+          setRecuperando(false);
+        }}
+      />
+    );
+  }
+
+  if (!sesion || !repo) {
+    if (pantalla === 'olvide') {
+      return (
+        <PedirEnlace
+          auth={auth}
+          aviso={enlace === 'vencido' ? 'El enlace venció o ya se usó. Pide uno nuevo.' : undefined}
+          onVolver={() => setPantalla('entrar')}
+        />
+      );
+    }
     return (
       <LoginScreen
         subtitulo="Panel de coordinación: programa, asigna y controla el trabajo en campo."
         pie={modo === 'demo' ? 'Modo de ejemplo: los datos son ficticios.' : undefined}
+        onOlvide={() => setPantalla('olvide')}
         onEntrar={async (email, password) => {
           const r = await auth.iniciarSesion(email, password);
           return r.ok ? { ok: true } : { ok: false, mensaje: r.mensaje, campo: r.campo };
@@ -49,21 +81,5 @@ export function App({ servicios }: { servicios: Servicios }) {
     );
   }
 
-  return (
-    <main className="rt-acceso">
-      <Logo />
-      <Card>
-        <h1 className="rt-acceso__titulo">Hola, {sesion.perfil.nombreCompleto.split(' ')[0]}</h1>
-        <p className="rt-acceso__sub">
-          <StatusTag tono="primario">{NOMBRE_ROL[sesion.perfil.rol]}</StatusTag>
-        </p>
-        <p className="rt-acceso__sub" style={{ marginTop: 'var(--rt-3)' }}>
-          El catálogo de clientes y las órdenes llegan en el Sprint 2.
-        </p>
-      </Card>
-      <Button variante="secundario" bloque onClick={() => void auth.cerrarSesion()}>
-        Cerrar sesión
-      </Button>
-    </main>
-  );
+  return <Panel sesion={sesion} repo={repo} onSalir={() => void auth.cerrarSesion()} />;
 }

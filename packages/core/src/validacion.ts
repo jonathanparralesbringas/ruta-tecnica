@@ -29,10 +29,18 @@ export function validarCredenciales(email: string, password: string): ErrorValid
   return null;
 }
 
+/** Valida solo el correo (recuperar contraseña). Devuelve el mensaje de error o `null`. */
+export function validarCorreo(email: string): string | null {
+  const correo = email.trim();
+  if (correo === '') return 'Escribe tu correo.';
+  return CORREO.test(correo) ? null : 'Escribe un correo válido.';
+}
+
 export const MENSAJES = {
   credenciales: 'Correo o contraseña incorrectos.',
   inactivo: 'Tu cuenta está desactivada. Habla con tu administrador.',
   sinPerfil: 'Tu cuenta aún no está configurada. Habla con tu administrador.',
   red: 'No pudimos conectar. Revisa tu internet e inténtalo de nuevo.',
   desconocido: 'Algo salió mal. Inténtalo de nuevo.',
+  demasiadosIntentos: 'Pediste muchos enlaces seguidos. Espera unos minutos e inténtalo de nuevo.',
 } as const;

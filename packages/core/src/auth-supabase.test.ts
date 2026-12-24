@@ -34,6 +34,8 @@ function falso(opciones: {
         return login;
       }),
       signOut,
+      resetPasswordForEmail: vi.fn(async () => ({ error: null })),
+      updateUser: vi.fn(async () => ({ error: null })),
       getSession: vi.fn(async () => ({ data: { session: opciones.sesion ?? null } })),
       onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
     },
@@ -124,5 +126,65 @@ describe('crearAuthSupabase · sesión guardada', () => {
       perfil: { ...PERFIL, activo: false },
     });
     expect(await crearAuthSupabase(cliente).obtenerSesion()).toBeNull();
+  });
+});
+
+describe('crearAuthSupabase · recuperar y cambiar contraseña', () => {
+  const ERR = (status: number, message = 'x', name = 'AuthApiError') => ({ message, status, name });
+
+  it('pide el enlace con la dirección del panel y valida el correo', async () => {
+    const { cliente } = falso({});
+    const auth = crearAuthSupabase(cliente, { urlRecuperacion: 'https://panel.test' });
+    expect(await auth.recuperarClave('mal')).toMatchObject({ ok: false });
+    expect(await auth.recuperarClave(' ana@empresa.pe ')).toEqual({ ok: true });
+    expect(cliente.auth.resetPasswordForEmail).toHaveBeenCalledWith('ana@empresa.pe', {
+      redirectTo: 'https://panel.test',
+    });
+    expect(cliente.auth.resetPasswordForEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('avisa si pidió demasiados enlaces o si no hay red', async () => {
+    const { cliente } = falso({});
+    const auth = crearAuthSupabase(cliente);
+    vi.mocked(cliente.auth.resetPasswordForEmail).mockResolvedValueOnce({
+      error: ERR(429, 'rate limit'),
+    });
+    expect(await auth.recuperarClave('ana@empresa.pe')).toMatchObject({
+      ok: false,
+      mensaje: expect.stringMatching(/espera/i),
+    });
+    vi.mocked(cliente.auth.resetPasswordForEmail).mockRejectedValueOnce(
+      new Error('Failed to fetch'),
+    );
+    expect(await auth.recuperarClave('ana@empresa.pe')).toMatchObject({
+      ok: false,
+      mensaje: expect.stringMatching(/conectar/i),
+    });
+  });
+
+  it('la contraseña nueva se valida antes de llamar al servidor', async () => {
+    const { cliente } = falso({});
+    const auth = crearAuthSupabase(cliente);
+    expect(await auth.actualizarClave('corta')).toMatchObject({ ok: false });
+    expect(cliente.auth.updateUser).not.toHaveBeenCalled();
+    expect(await auth.actualizarClave('Segura2027')).toEqual({ ok: true });
+    expect(cliente.auth.updateUser).toHaveBeenCalledWith({ password: 'Segura2027' });
+  });
+
+  it('explica un enlace vencido o una contraseña repetida', async () => {
+    const { cliente } = falso({});
+    const auth = crearAuthSupabase(cliente);
+    vi.mocked(cliente.auth.updateUser).mockResolvedValueOnce({
+      error: ERR(401, 'Auth session missing!'),
+    });
+    expect(await auth.actualizarClave('Segura2027')).toMatchObject({
+      mensaje: expect.stringMatching(/venció/i),
+    });
+    vi.mocked(cliente.auth.updateUser).mockResolvedValueOnce({
+      error: ERR(422, 'New password should be different from the old password.'),
+    });
+    expect(await auth.actualizarClave('Segura2027')).toMatchObject({
+      mensaje: expect.stringMatching(/distinta/i),
+    });
   });
 });

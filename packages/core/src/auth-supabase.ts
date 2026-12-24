@@ -1,6 +1,7 @@
-import type { Perfil, ResultadoAuth, Rol, ServicioAuth, Sesion } from './tipos';
+import type { Perfil, ResultadoAuth, ResultadoSimple, Rol, ServicioAuth, Sesion } from './tipos';
 import { ROLES } from './tipos';
-import { MENSAJES, validarCredenciales } from './validacion';
+import { validarClaveNueva } from './datos/validacion';
+import { MENSAJES, validarCorreo, validarCredenciales } from './validacion';
 
 /** Parte de Supabase que usamos. Permite probar el servicio sin servidor. */
 export interface SupabaseLike {
@@ -10,6 +11,11 @@ export interface SupabaseLike {
       error: ErrorAuth | null;
     }>;
     signOut(): Promise<{ error: ErrorAuth | null }>;
+    resetPasswordForEmail(
+      email: string,
+      opciones?: { redirectTo?: string },
+    ): Promise<{ error: ErrorAuth | null }>;
+    updateUser(cambios: { password: string }): Promise<{ error: ErrorAuth | null }>;
     getSession(): Promise<{ data: { session: { user: UsuarioAuth } | null } }>;
     onAuthStateChange(cb: (evento: string, session: { user: UsuarioAuth } | null) => void): {
       data: { subscription: { unsubscribe(): void } };
@@ -68,7 +74,15 @@ function aPerfil(f: FilaPerfil): Perfil | null {
   };
 }
 
-export function crearAuthSupabase(cliente: SupabaseLike): ServicioAuth {
+export interface OpcionesAuth {
+  /** A dónde lleva el enlace del correo de recuperación (la dirección del panel). */
+  urlRecuperacion?: string | undefined;
+}
+
+export function crearAuthSupabase(
+  cliente: SupabaseLike,
+  opciones: OpcionesAuth = {},
+): ServicioAuth {
   async function cargarPerfil(userId: string): Promise<Perfil | null> {
     const { data, error } = await cliente
       .from('perfiles')
@@ -118,6 +132,47 @@ export function crearAuthSupabase(cliente: SupabaseLike): ServicioAuth {
 
     async cerrarSesion() {
       await cliente.auth.signOut();
+    },
+
+    async recuperarClave(email): Promise<ResultadoSimple> {
+      const mal = validarCorreo(email);
+      if (mal) return { ok: false, mensaje: mal };
+      try {
+        const { error } = await cliente.auth.resetPasswordForEmail(
+          email.trim(),
+          opciones.urlRecuperacion ? { redirectTo: opciones.urlRecuperacion } : undefined,
+        );
+        if (!error) return { ok: true };
+        if (esErrorDeRed(error)) return { ok: false, mensaje: MENSAJES.red };
+        if (error.status === 429) return { ok: false, mensaje: MENSAJES.demasiadosIntentos };
+        return { ok: false, mensaje: MENSAJES.desconocido };
+      } catch {
+        return { ok: false, mensaje: MENSAJES.red };
+      }
+    },
+
+    async actualizarClave(clave): Promise<ResultadoSimple> {
+      const mal = validarClaveNueva(clave);
+      if (mal) return { ok: false, mensaje: mal };
+      try {
+        const { error } = await cliente.auth.updateUser({ password: clave });
+        if (!error) return { ok: true };
+        if (esErrorDeRed(error)) return { ok: false, mensaje: MENSAJES.red };
+        // Enlace vencido o ya usado: no hay sesión de recuperación.
+        if (
+          error.status === 401 ||
+          error.status === 403 ||
+          /session|expired|jwt/i.test(error.message)
+        ) {
+          return { ok: false, mensaje: 'El enlace venció o ya se usó. Pide uno nuevo.' };
+        }
+        if (/same|different/i.test(error.message)) {
+          return { ok: false, mensaje: 'Elige una contraseña distinta a la anterior.' };
+        }
+        return { ok: false, mensaje: MENSAJES.desconocido };
+      } catch {
+        return { ok: false, mensaje: MENSAJES.red };
+      }
     },
 
     async obtenerSesion() {

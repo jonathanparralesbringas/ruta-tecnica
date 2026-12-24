@@ -1,6 +1,10 @@
 export * from './tipos';
 export * from './validacion';
 export * from './sesion';
-export { crearAuthSupabase, type SupabaseLike } from './auth-supabase';
+export { crearAuthSupabase, type SupabaseLike, type OpcionesAuth } from './auth-supabase';
+export * from './datos/tipos';
+export * from './datos/validacion';
+export { crearRepositorioDemo } from './datos/demo';
+export { crearRepositorioSupabase, traducirError } from './datos/supabase';
 export { crearAuthDemo, USUARIOS_DEMO, CLAVE_DEMO } from './auth-demo';
 export { crearServicios, type Servicios, type ConfiguracionEntorno } from './cliente';

@@ -1,0 +1,329 @@
+import { USUARIOS_DEMO } from '../auth-demo';
+import type { Sesion } from '../tipos';
+import {
+  ErrorDatos,
+  type Cliente,
+  type DatosCliente,
+  type DatosOrden,
+  type DatosSitio,
+  type DatosTipoServicio,
+  type DatosUsuario,
+  type Orden,
+  type RepositorioDatos,
+  type Sitio,
+  type TipoServicio,
+  type Usuario,
+} from './tipos';
+import {
+  generarClaveTemporal,
+  numeroOpcional,
+  validarCliente,
+  validarOrden,
+  validarSitio,
+  validarTipoServicio,
+  validarUsuario,
+  type Errores,
+} from './validacion';
+
+const vacioANull = (v: string | undefined) => (v?.trim() ? v.trim() : null);
+
+function exigir(errores: Errores) {
+  const campos = Object.keys(errores);
+  if (campos.length > 0) {
+    throw new ErrorDatos('validacion', errores[campos[0]!]!, errores);
+  }
+}
+
+/**
+ * Repositorio en memoria con datos ficticios: permite usar y probar el panel sin servidor.
+ * Aplica las mismas reglas que la base de datos (quién puede qué, atomicidad, checklist copiado).
+ */
+export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
+  let n = 0;
+  const nuevoId = () => `demo-${++n}`;
+  const rol = sesion.perfil.rol;
+  const soloAdmin = () => {
+    if (rol !== 'admin') throw new ErrorDatos('permiso', 'Solo un administrador puede hacer esto.');
+  };
+
+  const clientes: Cliente[] = [
+    {
+      id: 'c1',
+      nombre: 'Edificio Torre Centro',
+      documento: '20512345671',
+      correo: 'admin@torrecentro.pe',
+      telefono: '014445566',
+    },
+    {
+      id: 'c2',
+      nombre: 'Clínica San Felipe',
+      documento: '20498765432',
+      correo: null,
+      telefono: '012223344',
+    },
+    {
+      id: 'c3',
+      nombre: 'Colegio Los Pinos',
+      documento: null,
+      correo: 'direccion@lospinos.pe',
+      telefono: null,
+    },
+  ];
+  const sitios: Sitio[] = [
+    {
+      id: 's1',
+      clienteId: 'c1',
+      nombre: 'Sede principal',
+      direccion: 'Av. Arequipa 1234, Lince',
+      referencia: 'Frente al parque',
+      latitud: -12.0868,
+      longitud: -77.0346,
+      contactoNombre: 'Rosa Vidal',
+      contactoTelefono: '987654321',
+    },
+    {
+      id: 's2',
+      clienteId: 'c2',
+      nombre: 'Sede Jesús María',
+      direccion: 'Av. Salaverry 2020, Jesús María',
+      referencia: null,
+      latitud: -12.0889,
+      longitud: -77.0518,
+      contactoNombre: null,
+      contactoTelefono: null,
+    },
+    {
+      id: 's3',
+      clienteId: 'c3',
+      nombre: 'Local principal',
+      direccion: 'Jr. Los Pinos 450, San Miguel',
+      referencia: 'Puerta azul',
+      latitud: null,
+      longitud: null,
+      contactoNombre: 'Pedro Lara',
+      contactoTelefono: '999111222',
+    },
+  ];
+  const tipos: TipoServicio[] = [
+    {
+      id: 't1',
+      nombre: 'Mantenimiento de aire acondicionado',
+      descripcion: 'Revisión preventiva de equipos split.',
+      duracionEstimadaMin: 90,
+      activo: true,
+      pasos: [
+        { orden: 1, descripcion: 'Apagar y desconectar el equipo', obligatorio: true },
+        { orden: 2, descripcion: 'Limpiar filtros y evaporador', obligatorio: true },
+        { orden: 3, descripcion: 'Medir presión del gas', obligatorio: true },
+        { orden: 4, descripcion: 'Probar el equipo y anotar la temperatura', obligatorio: false },
+      ],
+    },
+    {
+      id: 't2',
+      nombre: 'Instalación de punto de red',
+      descripcion: null,
+      duracionEstimadaMin: 60,
+      activo: true,
+      pasos: [
+        { orden: 1, descripcion: 'Tender el cable', obligatorio: true },
+        { orden: 2, descripcion: 'Conectorizar y etiquetar', obligatorio: true },
+        { orden: 3, descripcion: 'Certificar el punto', obligatorio: true },
+      ],
+    },
+  ];
+  const usuarios: Usuario[] = USUARIOS_DEMO.map((u) => ({
+    id: u.userId,
+    nombreCompleto: u.perfil.nombreCompleto,
+    correo: u.email,
+    rol: u.perfil.rol,
+    activo: true,
+  }));
+  const hoy = new Date();
+  hoy.setHours(9, 0, 0, 0);
+  const ordenes: Orden[] = [
+    {
+      id: 'o1',
+      numero: 1,
+      clienteId: 'c1',
+      clienteNombre: clientes[0]!.nombre,
+      sitioId: 's1',
+      sitioNombre: 'Sede principal',
+      tipoServicioId: 't1',
+      tipoServicioNombre: tipos[0]!.nombre,
+      tecnicoId: USUARIOS_DEMO[0]!.userId,
+      tecnicoNombre: 'Carlos Mendoza',
+      prioridad: 'normal',
+      estado: 'asignada',
+      descripcion: 'Equipo del piso 3 no enfría.',
+      programadaPara: hoy.toISOString(),
+    },
+    {
+      id: 'o2',
+      numero: 2,
+      clienteId: 'c2',
+      clienteNombre: clientes[1]!.nombre,
+      sitioId: 's2',
+      sitioNombre: 'Sede Jesús María',
+      tipoServicioId: 't2',
+      tipoServicioNombre: tipos[1]!.nombre,
+      tecnicoId: null,
+      tecnicoNombre: null,
+      prioridad: 'alta',
+      estado: 'pendiente',
+      descripcion: null,
+      programadaPara: new Date(hoy.getTime() + 86400000).toISOString(),
+    },
+  ];
+  let numeroOrden = 2;
+
+  const clienteDe = (d: DatosCliente) => ({
+    nombre: d.nombre.trim(),
+    documento: vacioANull(d.documento),
+    correo: vacioANull(d.correo),
+    telefono: vacioANull(d.telefono),
+  });
+  const sitioDe = (d: DatosSitio) => ({
+    nombre: d.nombre.trim(),
+    direccion: d.direccion.trim(),
+    referencia: vacioANull(d.referencia),
+    latitud: numeroOpcional(d.latitud),
+    longitud: numeroOpcional(d.longitud),
+    contactoNombre: vacioANull(d.contactoNombre),
+    contactoTelefono: vacioANull(d.contactoTelefono),
+  });
+
+  return {
+    async listarClientes() {
+      return [...clientes].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    },
+    async crearCliente(d) {
+      exigir(validarCliente(d));
+      const c: Cliente = { id: nuevoId(), ...clienteDe(d) };
+      clientes.push(c);
+      return c;
+    },
+    async actualizarCliente(id, d) {
+      exigir(validarCliente(d));
+      const i = clientes.findIndex((c) => c.id === id);
+      if (i < 0) throw new ErrorDatos('desconocido', 'No se encontró el cliente.');
+      clientes[i] = { id, ...clienteDe(d) };
+      return clientes[i]!;
+    },
+
+    async listarSitios() {
+      return [...sitios];
+    },
+    async crearSitio(clienteId, d) {
+      exigir(validarSitio(d));
+      if (!clientes.some((c) => c.id === clienteId))
+        throw new ErrorDatos('desconocido', 'No se encontró el cliente.');
+      const s: Sitio = { id: nuevoId(), clienteId, ...sitioDe(d) };
+      sitios.push(s);
+      return s;
+    },
+    async actualizarSitio(id, d) {
+      exigir(validarSitio(d));
+      const i = sitios.findIndex((s) => s.id === id);
+      if (i < 0) throw new ErrorDatos('desconocido', 'No se encontró el sitio.');
+      sitios[i] = { id, clienteId: sitios[i]!.clienteId, ...sitioDe(d) };
+      return sitios[i]!;
+    },
+
+    async listarTiposServicio() {
+      return [...tipos];
+    },
+    async crearTipoServicio(d: DatosTipoServicio) {
+      soloAdmin();
+      exigir(validarTipoServicio(d));
+      const t: TipoServicio = {
+        id: nuevoId(),
+        nombre: d.nombre.trim(),
+        descripcion: vacioANull(d.descripcion),
+        duracionEstimadaMin: numeroOpcional(d.duracionEstimadaMin),
+        activo: true,
+        pasos: d.pasos.map((p, i) => ({
+          orden: i + 1,
+          descripcion: p.descripcion.trim(),
+          obligatorio: p.obligatorio,
+        })),
+      };
+      tipos.push(t);
+      return t;
+    },
+
+    async listarOrdenes() {
+      return [...ordenes].sort((a, b) => b.numero - a.numero);
+    },
+    async crearOrden(d: DatosOrden) {
+      if (rol === 'tecnico')
+        throw new ErrorDatos('permiso', 'Solo un supervisor o administrador puede crear órdenes.');
+      exigir(validarOrden(d));
+      const cliente = clientes.find((c) => c.id === d.clienteId);
+      const sitio = sitios.find((s) => s.id === d.sitioId && s.clienteId === d.clienteId);
+      if (!cliente || !sitio)
+        throw new ErrorDatos('validacion', 'El sitio no pertenece al cliente elegido.', {
+          sitioId: 'El sitio no pertenece al cliente elegido.',
+        });
+      const tipo = d.tipoServicioId ? tipos.find((t) => t.id === d.tipoServicioId) : undefined;
+      const tecnico = d.tecnicoId
+        ? usuarios.find((u) => u.id === d.tecnicoId && u.rol === 'tecnico' && u.activo)
+        : undefined;
+      if (d.tecnicoId && !tecnico)
+        throw new ErrorDatos('validacion', 'Elige un técnico activo.', {
+          tecnicoId: 'Elige un técnico activo.',
+        });
+      const o: Orden = {
+        id: nuevoId(),
+        numero: ++numeroOrden,
+        clienteId: cliente.id,
+        clienteNombre: cliente.nombre,
+        sitioId: sitio.id,
+        sitioNombre: sitio.nombre,
+        tipoServicioId: tipo?.id ?? null,
+        tipoServicioNombre: tipo?.nombre ?? null,
+        tecnicoId: tecnico?.id ?? null,
+        tecnicoNombre: tecnico?.nombreCompleto ?? null,
+        prioridad: d.prioridad,
+        estado: tecnico ? 'asignada' : 'pendiente',
+        descripcion: vacioANull(d.descripcion),
+        programadaPara: new Date(d.programadaPara).toISOString(),
+      };
+      ordenes.push(o);
+      return o;
+    },
+
+    async listarUsuarios() {
+      // igual que las políticas: supervisor y admin ven a las personas de su empresa
+      if (rol === 'tecnico') throw new ErrorDatos('permiso', 'No tienes permiso para hacer esto.');
+      return [...usuarios];
+    },
+    async crearUsuario(d: DatosUsuario) {
+      soloAdmin();
+      exigir(validarUsuario(d));
+      const correo = d.correo.trim().toLowerCase();
+      if (usuarios.some((u) => u.correo === correo)) {
+        throw new ErrorDatos('duplicado', 'Ya existe un usuario con ese correo.', {
+          correo: 'Ya existe un usuario con ese correo.',
+        });
+      }
+      const u: Usuario = {
+        id: nuevoId(),
+        nombreCompleto: d.nombreCompleto.trim(),
+        correo,
+        rol: d.rol,
+        activo: true,
+      };
+      usuarios.push(u);
+      return { usuario: u, claveTemporal: generarClaveTemporal() };
+    },
+    async cambiarActivoUsuario(id, activo) {
+      soloAdmin();
+      const i = usuarios.findIndex((u) => u.id === id);
+      if (i < 0) throw new ErrorDatos('desconocido', 'No se encontró el usuario.');
+      if (id === sesion.userId && !activo)
+        throw new ErrorDatos('validacion', 'No puedes desactivar tu propia cuenta.');
+      usuarios[i] = { ...usuarios[i]!, activo };
+      return usuarios[i]!;
+    },
+  };
+}

@@ -1,5 +1,6 @@
-import type { Perfil, ResultadoAuth, ServicioAuth, Sesion } from './tipos';
-import { MENSAJES, validarCredenciales } from './validacion';
+import { validarClaveNueva } from './datos/validacion';
+import type { Perfil, ResultadoAuth, ResultadoSimple, ServicioAuth, Sesion } from './tipos';
+import { MENSAJES, validarCorreo, validarCredenciales } from './validacion';
 
 /** Cuentas de ejemplo para trabajar sin servidor. Son datos ficticios de desarrollo. */
 export const CLAVE_DEMO = 'Demo-2026!';
@@ -70,6 +71,16 @@ export function crearAuthDemo(
       almacen?.setItem(LLAVE, JSON.stringify({ userId: actual.userId }));
       avisar();
       return { ok: true, sesion: actual };
+    },
+    async recuperarClave(email): Promise<ResultadoSimple> {
+      const mal = validarCorreo(email);
+      return mal ? { ok: false, mensaje: mal } : { ok: true };
+    },
+    async actualizarClave(clave): Promise<ResultadoSimple> {
+      const mal = validarClaveNueva(clave);
+      if (mal) return { ok: false, mensaje: mal };
+      if (!actual) return { ok: false, mensaje: 'El enlace venció o ya se usó. Pide uno nuevo.' };
+      return { ok: true }; // en modo de ejemplo la contraseña no cambia
     },
     async cerrarSesion() {
       actual = null;

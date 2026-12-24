@@ -1,0 +1,158 @@
+import type { Rol } from '../tipos';
+
+export type Prioridad = 'baja' | 'normal' | 'alta' | 'urgente';
+export const PRIORIDADES: readonly Prioridad[] = ['baja', 'normal', 'alta', 'urgente'];
+export const NOMBRE_PRIORIDAD: Record<Prioridad, string> = {
+  baja: 'Baja',
+  normal: 'Normal',
+  alta: 'Alta',
+  urgente: 'Urgente',
+};
+
+export type EstadoOrden =
+  'pendiente' | 'asignada' | 'en_camino' | 'en_ejecucion' | 'completada' | 'cancelada';
+export const NOMBRE_ESTADO: Record<EstadoOrden, string> = {
+  pendiente: 'Pendiente',
+  asignada: 'Asignada',
+  en_camino: 'En camino',
+  en_ejecucion: 'En ejecución',
+  completada: 'Completada',
+  cancelada: 'Cancelada',
+};
+
+export interface Cliente {
+  id: string;
+  nombre: string;
+  documento: string | null;
+  correo: string | null;
+  telefono: string | null;
+}
+export interface DatosCliente {
+  nombre: string;
+  documento?: string | undefined;
+  correo?: string | undefined;
+  telefono?: string | undefined;
+}
+
+export interface Sitio {
+  id: string;
+  clienteId: string;
+  nombre: string;
+  direccion: string;
+  referencia: string | null;
+  latitud: number | null;
+  longitud: number | null;
+  contactoNombre: string | null;
+  contactoTelefono: string | null;
+}
+export interface DatosSitio {
+  nombre: string;
+  direccion: string;
+  referencia?: string | undefined;
+  /** Texto del formulario: se convierte a número al validar. Vacío = sin ubicación. */
+  latitud?: string | undefined;
+  longitud?: string | undefined;
+  contactoNombre?: string | undefined;
+  contactoTelefono?: string | undefined;
+}
+
+export interface PasoPlantilla {
+  orden: number;
+  descripcion: string;
+  obligatorio: boolean;
+}
+export interface TipoServicio {
+  id: string;
+  nombre: string;
+  descripcion: string | null;
+  duracionEstimadaMin: number | null;
+  activo: boolean;
+  pasos: PasoPlantilla[];
+}
+export interface DatosTipoServicio {
+  nombre: string;
+  descripcion?: string | undefined;
+  /** Texto del formulario (minutos). Vacío = sin estimación. */
+  duracionEstimadaMin?: string | undefined;
+  pasos: { descripcion: string; obligatorio: boolean }[];
+}
+
+export interface Orden {
+  id: string;
+  numero: number;
+  clienteId: string;
+  clienteNombre: string;
+  sitioId: string;
+  sitioNombre: string;
+  tipoServicioId: string | null;
+  tipoServicioNombre: string | null;
+  tecnicoId: string | null;
+  tecnicoNombre: string | null;
+  prioridad: Prioridad;
+  estado: EstadoOrden;
+  descripcion: string | null;
+  /** Fecha y hora en formato ISO 8601. */
+  programadaPara: string;
+}
+export interface DatosOrden {
+  clienteId: string;
+  sitioId: string;
+  tipoServicioId?: string | undefined;
+  tecnicoId?: string | undefined;
+  prioridad: Prioridad;
+  descripcion?: string | undefined;
+  /** Valor de un `<input type="datetime-local">` (hora local) o ISO. */
+  programadaPara: string;
+}
+
+export interface Usuario {
+  id: string;
+  nombreCompleto: string;
+  correo: string | null;
+  rol: Rol;
+  activo: boolean;
+}
+export interface DatosUsuario {
+  nombreCompleto: string;
+  correo: string;
+  rol: Rol;
+}
+export interface UsuarioCreado {
+  usuario: Usuario;
+  /** Se muestra una sola vez al administrador; no se guarda en ningún lado. */
+  claveTemporal: string;
+}
+
+export type CodigoErrorDatos = 'validacion' | 'permiso' | 'duplicado' | 'red' | 'desconocido';
+
+export class ErrorDatos extends Error {
+  constructor(
+    readonly codigo: CodigoErrorDatos,
+    mensaje: string,
+    readonly campos: Record<string, string> = {},
+  ) {
+    super(mensaje);
+    this.name = 'ErrorDatos';
+  }
+}
+
+/** Todo lo que el panel lee y escribe. Dos implementaciones: Supabase y demo en memoria. */
+export interface RepositorioDatos {
+  listarClientes(): Promise<Cliente[]>;
+  crearCliente(datos: DatosCliente): Promise<Cliente>;
+  actualizarCliente(id: string, datos: DatosCliente): Promise<Cliente>;
+
+  listarSitios(): Promise<Sitio[]>;
+  crearSitio(clienteId: string, datos: DatosSitio): Promise<Sitio>;
+  actualizarSitio(id: string, datos: DatosSitio): Promise<Sitio>;
+
+  listarTiposServicio(): Promise<TipoServicio[]>;
+  crearTipoServicio(datos: DatosTipoServicio): Promise<TipoServicio>;
+
+  listarOrdenes(): Promise<Orden[]>;
+  crearOrden(datos: DatosOrden): Promise<Orden>;
+
+  listarUsuarios(): Promise<Usuario[]>;
+  crearUsuario(datos: DatosUsuario): Promise<UsuarioCreado>;
+  cambiarActivoUsuario(id: string, activo: boolean): Promise<Usuario>;
+}
