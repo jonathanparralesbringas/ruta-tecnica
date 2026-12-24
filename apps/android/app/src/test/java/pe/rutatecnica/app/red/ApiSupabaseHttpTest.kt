@@ -53,6 +53,11 @@ class ApiSupabaseHttpTest {
         assertEquals(TipoErrorApi.LIMITE, (runCatching { api.recuperarClave("a@b.pe") }.exceptionOrNull() as ErrorApi).tipo)
     }
 
+    @Test fun `recuperar clave reporta una direccion que el servidor rechaza`() = runTest {
+        servidor.enqueue(MockResponse().setResponseCode(400).setBody("{\"error_code\":\"email_address_invalid\"}"))
+        assertEquals(TipoErrorApi.CORREO_INVALIDO, (runCatching { api.recuperarClave("a@b.test") }.exceptionOrNull() as ErrorApi).tipo)
+    }
+
     @Test fun `recuperar clave sin conexion se reporta como RED`() = runTest {
         servidor.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
         assertEquals(TipoErrorApi.RED, (runCatching { api.recuperarClave("a@b.pe") }.exceptionOrNull() as ErrorApi).tipo)

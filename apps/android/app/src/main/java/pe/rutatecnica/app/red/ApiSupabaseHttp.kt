@@ -108,6 +108,8 @@ class ApiSupabaseHttp(
             when {
                 it.isSuccessful -> Unit
                 it.code == 429 -> throw ErrorApi(TipoErrorApi.LIMITE)
+                // El servidor rechaza la dirección en sí (p. ej. un dominio de ejemplo como .test).
+                it.code == 400 && it.texto().contains("email_address_invalid") -> throw ErrorApi(TipoErrorApi.CORREO_INVALIDO)
                 else -> throw ErrorApi(TipoErrorApi.OTRO, "HTTP ${it.code}")
             }
         }

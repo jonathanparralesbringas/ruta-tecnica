@@ -41,6 +41,7 @@ interface ErrorAuth {
   message: string;
   status?: number | undefined;
   name?: string | undefined;
+  code?: string | undefined;
 }
 interface FilaPerfil {
   id: string;
@@ -145,6 +146,9 @@ export function crearAuthSupabase(
         if (!error) return { ok: true };
         if (esErrorDeRed(error)) return { ok: false, mensaje: MENSAJES.red };
         if (error.status === 429) return { ok: false, mensaje: MENSAJES.demasiadosIntentos };
+        // El servidor rechazó la dirección en sí (p. ej. un dominio de ejemplo como .test).
+        if (error.code === 'email_address_invalid')
+          return { ok: false, mensaje: 'Ese correo no es válido.' };
         return { ok: false, mensaje: MENSAJES.desconocido };
       } catch {
         return { ok: false, mensaje: MENSAJES.red };

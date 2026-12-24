@@ -81,6 +81,7 @@ class ServicioAuth(
                 when (e.tipo) {
                     TipoErrorApi.RED -> Mensajes.RED
                     TipoErrorApi.LIMITE -> Mensajes.LIMITE
+                    TipoErrorApi.CORREO_INVALIDO -> Mensajes.CORREO_INVALIDO
                     else -> Mensajes.DESCONOCIDO
                 },
             )

@@ -224,6 +224,8 @@ class ServicioAuthTest {
         assertEquals(ResultadoRecuperacion.Fallo(Mensajes.RED), servicio.recuperarClave("ana@empresa.pe"))
         api.errorRecuperar = ErrorApi(TipoErrorApi.LIMITE)
         assertEquals(ResultadoRecuperacion.Fallo(Mensajes.LIMITE), servicio.recuperarClave("ana@empresa.pe"))
+        api.errorRecuperar = ErrorApi(TipoErrorApi.CORREO_INVALIDO)
+        assertEquals(ResultadoRecuperacion.Fallo(Mensajes.CORREO_INVALIDO), servicio.recuperarClave("ana@empresa.test"))
         api.errorRecuperar = ErrorApi(TipoErrorApi.OTRO)
         assertEquals(ResultadoRecuperacion.Fallo(Mensajes.DESCONOCIDO), servicio.recuperarClave("ana@empresa.pe"))
     }

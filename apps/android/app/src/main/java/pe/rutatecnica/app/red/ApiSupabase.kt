@@ -11,7 +11,7 @@ data class TokensAuth(
     val email: String,
 )
 
-enum class TipoErrorApi { CREDENCIALES, RED, SESION_CADUCADA, LIMITE, OTRO }
+enum class TipoErrorApi { CREDENCIALES, RED, SESION_CADUCADA, LIMITE, CORREO_INVALIDO, OTRO }
 
 class ErrorApi(val tipo: TipoErrorApi, mensaje: String = tipo.name, causa: Throwable? = null) :
     Exception(mensaje, causa)

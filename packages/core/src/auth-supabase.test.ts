@@ -162,6 +162,17 @@ describe('crearAuthSupabase · recuperar y cambiar contraseña', () => {
     });
   });
 
+  it('explica que el servidor rechace la dirección', async () => {
+    const { cliente } = falso({});
+    vi.mocked(cliente.auth.resetPasswordForEmail).mockResolvedValueOnce({
+      error: { message: 'invalid', status: 400, code: 'email_address_invalid' },
+    });
+    expect(await crearAuthSupabase(cliente).recuperarClave('a@demo.test')).toMatchObject({
+      ok: false,
+      mensaje: 'Ese correo no es válido.',
+    });
+  });
+
   it('la contraseña nueva se valida antes de llamar al servidor', async () => {
     const { cliente } = falso({});
     const auth = crearAuthSupabase(cliente);
