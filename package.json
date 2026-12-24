@@ -1,0 +1,43 @@
+{
+  "name": "ruta-tecnica",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ruta TÃ©cnica: Ã³rdenes de trabajo para tÃ©cnicos de campo, con app mÃ³vil sin conexiÃ³n y panel web.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": "\u003e=20"
+  },
+  "scripts": {
+    "dev:mobile": "npm run dev -w @ruta/mobile",
+    "dev:panel": "npm run dev -w @ruta/panel",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "build": "npm run build --workspaces --if-present",
+    "check": "npm run lint \u0026\u0026 npm run typecheck \u0026\u0026 npm run test \u0026\u0026 npm run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/react": "^16.1.0",
+    "@testing-library/user-event": "^14.5.2",
+    "@electric-sql/pglite": "^0.2.15",
+    "eslint": "^9.17.0",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "globals": "^15.14.0",
+    "jsdom": "^25.0.1",
+    "prettier": "^3.4.2",
+    "typescript": "~5.7.2",
+    "typescript-eslint": "^8.19.0",
+    "vitest": "^3.0.5"
+  },
+  "overrides": {
+    "vite": "^6.0.7"
+  }
+}

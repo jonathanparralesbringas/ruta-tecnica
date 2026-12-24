@@ -1,0 +1,50 @@
+/* Ruta Técnica · tokens de diseño
+   Paleta cálida y sobria: crema de fondo, naranja quemado como único acento,
+   carbón para el texto. Verde solo para "correcto" y rojo solo para problemas.
+   Todos los pares de texto cumplen contraste AA (4.5:1); lo comprueba tokens.test.ts. */
+:root {
+  /* Superficies */
+  --rt-bg: #fdf0e3;
+  --rt-surface: #ffffff;
+  --rt-surface-soft: #fbe8d3;
+  --rt-line: #eadccb;
+
+  /* Texto */
+  --rt-ink: #24211e;
+  --rt-ink-dim: #6b6258;
+
+  /* Acento (naranja quemado) */
+  --rt-primary: #b35a12;
+  --rt-primary-hover: #9a4c0e;
+  --rt-primary-bright: #d2761e; /* solo para adornos, nunca para texto */
+  --rt-primary-soft: #fbe3c8;
+  --rt-primary-ink: #8f4e10; /* texto sobre --rt-primary-soft */
+  --rt-on-primary: #ffffff;
+
+  /* Estados */
+  --rt-success: #2e7d46;
+  --rt-success-soft: #ddebdd;
+  --rt-success-ink: #2e6b3e;
+  --rt-danger: #c93a2e;
+  --rt-danger-soft: #f6dad6;
+  --rt-danger-ink: #a32b22;
+
+  /* Forma */
+  --rt-radius-s: 10px;
+  --rt-radius-m: 14px;
+  --rt-radius-l: 20px;
+  --rt-touch: 44px; /* alto mínimo de cualquier área táctil */
+  --rt-shadow: 0 1px 2px rgba(36, 33, 30, 0.06), 0 6px 18px rgba(36, 33, 30, 0.05);
+
+  /* Espaciado (escala de 4 px) */
+  --rt-1: 4px;
+  --rt-2: 8px;
+  --rt-3: 12px;
+  --rt-4: 16px;
+  --rt-5: 24px;
+  --rt-6: 32px;
+
+  /* Tipografía */
+  --rt-font:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+}
