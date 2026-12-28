@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from './Button';
 import { Card } from './Card';
 import { Field } from './Field';
@@ -14,9 +14,11 @@ export interface LoginScreenProps {
   pie?: string | undefined;
   /** Si se da, muestra el enlace «¿Olvidaste tu contraseña?». */
   onOlvide?: (() => void) | undefined;
+  /** Se muestra debajo del formulario (por ejemplo, los accesos del modo de ejemplo). */
+  extra?: ReactNode;
 }
 
-export function LoginScreen({ subtitulo, onEntrar, pie, onOlvide }: LoginScreenProps) {
+export function LoginScreen({ subtitulo, onEntrar, pie, onOlvide, extra }: LoginScreenProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [cargando, setCargando] = useState(false);
@@ -84,6 +86,7 @@ export function LoginScreen({ subtitulo, onEntrar, pie, onOlvide }: LoginScreenP
           ) : null}
         </form>
       </Card>
+      {extra}
       {pie ? <p className="rt-pie">{pie}</p> : null}
     </main>
   );

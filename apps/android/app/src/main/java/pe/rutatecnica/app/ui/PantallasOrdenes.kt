@@ -223,7 +223,7 @@ fun PantallaDetalleOrden(
                 Etiqueta("Prioridad ${orden.prioridad.nombre.lowercase()}", tonoPrioridad(orden.prioridad))
             }
             if (detalle.sesionCaducada) BotonPrimario("Volver a iniciar sesión", onClick = alSalir)
-            if (detalle.sinConexion) AvisoSinConexion("Sin conexión. Puedes consultar la orden y el checklist; para guardar cambios hace falta internet.")
+            if (detalle.sinConexion) AvisoSinConexion("Sin conexión. Sigue trabajando: lo que hagas se guarda en el teléfono y se envía solo.")
             BotonDeAvance(
                 orden,
                 detalle,

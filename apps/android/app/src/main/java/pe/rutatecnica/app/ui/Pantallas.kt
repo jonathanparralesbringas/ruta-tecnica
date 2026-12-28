@@ -1,5 +1,9 @@
 package pe.rutatecnica.app.ui
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +46,7 @@ fun PantallaCarga() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PantallaLogin(
     estado: EstadoLogin,
@@ -56,10 +61,14 @@ fun PantallaLogin(
     val errorCorreo = error?.takeIf { it.campo == CampoForm.CORREO }?.mensaje
     val errorClave = error?.takeIf { it.campo == CampoForm.CLAVE }?.mensaje
     val errorGeneral = error?.takeIf { it.campo == null }?.mensaje
+    val desplazamiento = rememberScrollState()
+    val conTeclado = WindowInsets.isImeVisible
+    // Con el teclado abierto se baja hasta el final para que no tape «Entrar».
+    LaunchedEffect(conTeclado, desplazamiento.maxValue) { if (conTeclado) desplazamiento.animateScrollTo(desplazamiento.maxValue) }
 
     Fondo {
         Column(
-            Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Espacio.e5, vertical = Espacio.e6),
+            Modifier.fillMaxSize().imePadding().verticalScroll(desplazamiento).padding(horizontal = Espacio.e5, vertical = Espacio.e6),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.Start,
         ) {

@@ -10,16 +10,16 @@
 
 Las fotos y firmas no se siembran: se toman con el teléfono, que es lo que se quiere mostrar.
 
-## Guion del video (3 a 4 minutos)
+## Video (2:20)
 
-| Tiempo    | Dispositivo | Qué se muestra                                                                                                     |
-| --------- | ----------- | ------------------------------------------------------------------------------------------------------------------ |
-| 0:00–0:20 | Panel       | Presentación: el problema (órdenes en papel y WhatsApp) y las dos herramientas                                     |
-| 0:20–0:50 | Panel       | Supervisor entra, crea una orden y se la asigna al técnico                                                         |
-| 0:50–1:20 | Teléfono    | El técnico recibe el aviso, abre su agenda y pulsa «Salí hacia el sitio» y «Llegué e inicio el trabajo»            |
-| 1:20–2:10 | Teléfono    | Checklist, dos fotos, material, notas y firma en pantalla                                                          |
-| 2:10–2:50 | Teléfono    | **Modo avión**: termina la orden sin internet, se ve «Sin conexión · 1 por enviar»; apaga el modo avión y se envía |
-| 2:50–3:30 | Panel       | La orden completada: fotos, firma, ubicación, historial; descarga el PDF                                           |
-| 3:30–4:00 | Panel       | Tablero y mapa del día; cierre                                                                                     |
+[Ver el video](https://github.com/JonanParrals/JonanParrals/blob/main/videos/Ruta-Tecnica.mp4). Sigue una orden de principio a fin: la supervisora la crea, el técnico la hace (parte de ella sin internet), se envía sola al volver la señal y se revisa en el panel.
 
-Grábalo con la grabación de pantalla del teléfono y la del navegador (Win+G en Windows). No hace falta editar mucho: tres cortes y una voz clara.
+Cómo está hecho:
+
+- **Panel:** grabado en Chrome en el modo de ejemplo.
+- **App:** no es la grabación de un teléfono. Las pantallas, los modelos y la cola sin conexión son los de la app, ejecutados en la computadora con Robolectric; el servidor, las fotos y los datos son ficticios.
+- **Voz:** sintética.
+
+## Panel en línea
+
+`vercel.json` publica el panel en modo de ejemplo: no se conecta a Supabase y cada visita empieza con los mismos datos ficticios.

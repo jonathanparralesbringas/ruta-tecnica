@@ -1,5 +1,20 @@
 # Cambios
 
+## 1.0.1
+
+**App Android**
+
+- Al escribir la contraseña, el teclado ya no tapa el botón «Entrar».
+- El aviso «Sin conexión» decía que hacía falta internet para guardar; ahora dice lo que de verdad pasa: se guarda en el teléfono y se envía solo.
+- Los cuadros de diálogo usan los colores de la app.
+
+**Panel web**
+
+- PDF de la orden: las líneas del historial con «→» salían ilegibles; también se protege de emojis y otros signos en los comentarios.
+- PDF de la orden: el título de las fotos ya no queda solo al pie de la hoja, y el PDF funciona en el modo de ejemplo.
+- El tablero tiene los mismos márgenes y campos de fecha que las demás páginas.
+- En el modo de ejemplo se entra con un botón, sin escribir la contraseña.
+
 ## 1.0.0
 
 Primera versión completa.

@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci",
+  "buildCommand": "VITE_MODO_DEMO=1 npm run build -w @ruta/panel",
+  "outputDirectory": "apps/panel/dist"
+}

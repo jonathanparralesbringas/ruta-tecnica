@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { USUARIOS_DEMO, crearRepositorioDemo, type DetalleOrden } from '@ruta/core';
-import { generarPdfOrden, nombreArchivoPdf, type CargarImagen } from './pdf';
+import { generarPdfOrden, nombreArchivoPdf, paraPdf, type CargarImagen } from './pdf';
 
 // PNG de 1×1 píxel.
 const PNG =
@@ -43,6 +43,14 @@ describe('PDF de la orden', () => {
     const o = await detalle('o1');
     const pdf = await generarPdfOrden(o, async () => null);
     expect(pdf.size).toBeGreaterThan(1000);
+  });
+
+  it('los signos que la letra del PDF no tiene no estropean la línea', async () => {
+    expect(paraPdf('Estado: Asignada → En camino')).toBe('Estado: Asignada a En camino');
+    expect(paraPdf('Listo 👍 «18 °C» — señal, ñandú…')).toBe('Listo «18 °C» — señal, ñandú…');
+    // Una línea con signos ajenos se guarda con dos bytes por letra; en el informe no debe quedar ninguna.
+    const pdf = await generarPdfOrden(await detalle('o3'), async () => null);
+    expect(await texto(pdf)).toContain('Estado: En camino a En ejecuci');
   });
 
   it('el nombre del archivo es limpio', () => {

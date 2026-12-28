@@ -32,6 +32,20 @@ const fecha = (iso: string) =>
   }).format(new Date(iso));
 
 /** Descarga una imagen del navegador y la convierte a datos. Para el PDF de verdad (en las pruebas se inyecta otra). */
+/** jsPDF solo acepta PNG y JPEG: lo demás (por ejemplo, los SVG del modo de ejemplo) se dibuja y se pasa a PNG. */
+async function aPng(url: string): Promise<string> {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  const lienzo = document.createElement('canvas');
+  lienzo.width = img.naturalWidth || 640;
+  lienzo.height = img.naturalHeight || 480;
+  const ctx = lienzo.getContext('2d');
+  if (!ctx) throw new Error('Sin lienzo para convertir la imagen');
+  ctx.drawImage(img, 0, 0, lienzo.width, lienzo.height);
+  return lienzo.toDataURL('image/png');
+}
+
 export const cargarImagenDeRed: CargarImagen = async (url) => {
   try {
     const r = await fetch(url);
@@ -43,11 +57,23 @@ export const cargarImagenDeRed: CargarImagen = async (url) => {
       lector.onerror = () => mal(lector.error);
       lector.readAsDataURL(blob);
     });
-    return { datos, formato: blob.type === 'image/png' ? 'PNG' : 'JPEG' };
+    if (blob.type === 'image/png') return { datos, formato: 'PNG' };
+    if (blob.type === 'image/jpeg') return { datos, formato: 'JPEG' };
+    return { datos: await aPng(datos), formato: 'PNG' };
   } catch {
     return null;
   }
 };
+
+/**
+ * La letra del PDF solo tiene los signos de Windows-1252. Un signo ajeno (una flecha, un emoji en un comentario)
+ * estropea la línea entera, así que las flechas se escriben «a» y lo demás se quita.
+ */
+export const paraPdf = (t: string): string =>
+  t
+    .replace(/\s*→\s*/g, ' a ')
+    .replace(/[^\n\x20-\x7E\u00A0-\u00FF€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/gu, '')
+    .replace(/ {2,}/g, ' ');
 
 /**
  * El informe de la orden para entregar al cliente: datos del cliente y del sitio, el trabajo hecho (checklist,
@@ -81,7 +107,7 @@ export async function generarPdfOrden(
     doc.setFont('helvetica', negrita ? 'bold' : 'normal');
     doc.setFontSize(tam);
     doc.setTextColor(...color);
-    const lineas = doc.splitTextToSize(t, UTIL - sangria) as string[];
+    const lineas = doc.splitTextToSize(paraPdf(t), UTIL - sangria) as string[];
     const alto = tam * 0.45;
     for (const l of lineas) {
       espacio(alto);
@@ -163,12 +189,16 @@ export async function generarPdfOrden(
   // Fotos, agrupadas por etiqueta, dos por fila
   const fotos = o.evidencias.filter((e) => e.tipo === 'foto');
   if (fotos.length > 0) {
+    // El título, la etiqueta y la primera fila van juntos: no se deja un rótulo solo al pie de la hoja.
+    const ALTO_FILA = 77;
+    espacio(14 + 6 + ALTO_FILA);
     titulo('Fotos');
     const etiquetas: EtiquetaFoto[] = ['antes', 'durante', 'despues'];
     const lado = (UTIL - 6) / 2;
     for (const et of etiquetas) {
       const delGrupo = fotos.filter((f) => f.etiqueta === et);
       if (delGrupo.length === 0) continue;
+      espacio(6 + ALTO_FILA);
       texto(NOMBRE_ETIQUETA[et], { negrita: true });
       for (let i = 0; i < delGrupo.length; i += 2) {
         const fila = await Promise.all(delGrupo.slice(i, i + 2).map((f) => cargar(f.url)));

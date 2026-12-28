@@ -27,6 +27,8 @@ private val Colores = lightColorScheme(
     onSurface = c(Paleta.TINTA),
     surfaceVariant = c(Paleta.SUPERFICIE_SUAVE),
     onSurfaceVariant = c(Paleta.TINTA_SUAVE),
+    // Fondo de los cuadros de diálogo: sin esto Material usa su lila de fábrica.
+    surfaceContainerHigh = c(Paleta.SUPERFICIE),
     outline = c(Paleta.LINEA),
     outlineVariant = c(Paleta.LINEA),
     error = c(Paleta.PELIGRO_TINTA),

@@ -4,6 +4,8 @@ Gestión de servicios en campo para empresas de internet, mantenimiento, aire ac
 
 ![Detalle de una orden en el panel](docs/capturas/panel-04-detalle-orden.png)
 
+**[▶️ Ver el video (2:20)](https://github.com/JonanParrals/JonanParrals/blob/main/videos/Ruta-Tecnica.mp4)** · en español, con voz y subtítulos
+
 > Proyecto de portafolio hecho como si fuera para una empresa. Todos los datos son ficticios.
 
 ## Estado: versión 1.0
@@ -36,7 +38,7 @@ Los 11 sprints del plan están construidos (`CHANGELOG.md` resume lo que hace la
 | [`docs/arquitectura.md`](docs/arquitectura.md)                   | Las 60 decisiones de diseño y su justificación            |
 | [`docs/seguridad.md`](docs/seguridad.md)                         | Revisión de seguridad                                     |
 | [`docs/entrega.md`](docs/entrega.md)                             | Firmar y publicar el APK                                  |
-| [`docs/demo.md`](docs/demo.md)                                   | Datos de demostración y guion del video                   |
+| [`docs/demo.md`](docs/demo.md)                                   | Datos de demostración y cómo está hecho el video          |
 
 ## Estructura
 
@@ -61,7 +63,7 @@ copy .env.example apps\panel\.env.local
 npm run dev:panel    # http://localhost:5174
 ```
 
-Con `VITE_MODO_DEMO=1` (por defecto en `.env.example`) funciona con datos ficticios en memoria. Usuarios: `tecnico@`, `supervisor@` y `admin@` `demo.rutatecnica.test`; la contraseña está en `packages/core/src/auth-demo.ts` y solo sirve en este modo.
+Con `VITE_MODO_DEMO=1` (por defecto en `.env.example`) funciona con datos ficticios en memoria. Usuarios: `tecnico@`, `supervisor@` y `admin@` `demo.rutatecnica.test`; se entra con los botones «Probar como…» o con la contraseña de `packages/core/src/auth-demo.ts`, que solo sirve en este modo.
 
 **Con Supabase de verdad:** crea un proyecto, aplica `supabase/migrations/*.sql` en orden, crea los usuarios con `node scripts/seed-demo-users.mjs` (te pide una contraseña propia en `DEMO_PASSWORD`), carga `supabase/seed.sql`, deja `VITE_MODO_DEMO` vacío y completa `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`.
 

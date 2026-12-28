@@ -2,7 +2,7 @@
 
 La app te muestra tu trabajo del día, te guía paso a paso y **sigue funcionando sin internet**: lo que hagas se guarda en el teléfono y se envía solo cuando vuelva la señal.
 
-> Las capturas de pantalla del teléfono se agregan en `docs/capturas/movil-*.png` (ver la lista al final). Todo lo demás del manual ya está.
+> Las imágenes muestran datos ficticios y se generaron con el código de la propia app, no con un teléfono: en el tuyo verás además la barra de estado de Android.
 
 ## 1. Instalar
 
@@ -16,11 +16,15 @@ Escribe el correo y la contraseña que te dio tu supervisor. La sesión queda gu
 
 La primera vez te pregunta si puede **avisarte de órdenes nuevas**. Te conviene decir «Sí, avisarme».
 
+<img src="capturas/movil-01-acceso.png" alt="Pantalla de acceso" width="270">
+
 ## 3. Tu agenda
 
 Verás las órdenes de **hoy y de los dos días siguientes**, por hora. Cada una muestra cliente, sitio, tipo de servicio, prioridad y estado. Toca una para abrirla. La agenda se guarda en el teléfono: puedes verla sin internet.
 
 Arriba hay un indicador: **En línea**, **Sin conexión** o **Sincronizando**, y cuántos cambios están «por enviar». Tócalo para ver la lista, con **Enviar ahora**.
+
+<img src="capturas/movil-02-agenda.png" alt="Agenda del día con el indicador En línea" width="270">
 
 ## 4. Hacer una orden
 
@@ -35,6 +39,8 @@ Arriba hay un indicador: **En línea**, **Sin conexión** o **Sincronizando**, y
    - **Firma del cliente**: la hace con el dedo en el recuadro. Si no puede o no quiere, escribe el motivo.
 5. **Terminé el trabajo**: la orden se completa. Si falta un paso obligatorio o la firma (o su motivo), la app te dice qué falta.
 
+<img src="capturas/movil-03-orden.png" alt="Checklist de una orden en ejecución" width="270"> <img src="capturas/movil-04-firma.png" alt="Firma del cliente en la pantalla" width="270">
+
 ## 5. Sin internet
 
 No tienes que hacer nada especial. Trabaja igual: cada cambio se guarda en una cola ordenada en el teléfono, las fotos y la firma también. Verás «Sin conexión» y «N por enviar». Al volver la señal se envían solos, en orden y **sin duplicarse**, aunque la señal vaya y venga.
@@ -43,9 +49,13 @@ No tienes que hacer nada especial. Trabaja igual: cada cambio se guarda en una c
 - Si se queda algo sin enviar mucho tiempo, abre el indicador y toca **Enviar ahora**.
 - Al cerrar sesión con cosas pendientes, la app te avisa para que no las pierdas.
 
+<img src="capturas/movil-05-sin-senal.png" alt="Orden terminada sin conexión, con cambios por enviar" width="270">
+
 ### Si la orden cambió mientras no había señal
 
 Si el supervisor **canceló** la orden o se la **pasó a otro técnico**, tu app no envía lo que hiciste en ella. El indicador suma «1 con problema» y, al abrirlo, el detalle dice, por ejemplo, «La orden #12 fue cancelada…». **Lo que hiciste sigue guardado** (fotos y firma incluidas). Tú decides: **Descartar** lo borra del teléfono; **Reintentar** lo vuelve a probar. Habla con tu supervisor antes de descartar.
+
+<img src="capturas/movil-06-problema.png" alt="Cambios de una orden que fue cancelada mientras no había señal" width="270">
 
 ## 6. Reportar un problema
 
@@ -68,16 +78,3 @@ Te avisan cuando te **asignan**, **reasignan** o **cancelan** una orden, o cuand
 | No llegan notificaciones                        | Ajustes de Android → Apps → Ruta Técnica → Notificaciones. En algunos teléfonos hay que quitar el ahorro de batería a la app. |
 | No me deja pasar a «Llegué e inicio el trabajo» | Debe estar asignada a ti y no cancelada. Recarga la agenda.                                                                   |
 | Dice «Con problema» en el indicador             | Mira la sección 5, «Si la orden cambió».                                                                                      |
-
-## Capturas del teléfono por agregar
-
-Toma estas capturas (botones de volumen + encendido) y guárdalas en `docs/capturas/` con estos nombres; después se enlazan en este manual:
-
-| Archivo                  | Pantalla                                                   |
-| ------------------------ | ---------------------------------------------------------- |
-| `movil-01-acceso.png`    | Pantalla de acceso                                         |
-| `movil-02-agenda.png`    | Agenda con el indicador «En línea»                         |
-| `movil-03-orden.png`     | Detalle de una orden en ejecución con checklist            |
-| `movil-04-firma.png`     | Firma del cliente                                          |
-| `movil-05-sin-senal.png` | Indicador «Sin conexión» con cambios por enviar            |
-| `movil-06-problema.png`  | Orden con «Con problema» (cancelada mientras no había red) |

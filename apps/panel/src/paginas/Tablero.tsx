@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NOMBRE_ESTADO, type EstadoOrden, type RepositorioDatos } from '@ruta/core';
-import { Card } from '@ruta/ui';
+import { Card, Field } from '@ruta/ui';
 import { useCarga } from '../carga';
 import { Encabezado, Estado, Vacio } from '../componentes';
 
@@ -40,30 +40,24 @@ export function Tablero({ repo }: { repo: RepositorioDatos }) {
   );
 
   return (
-    <section>
+    <section className="rt-pagina">
       <Encabezado titulo="Tablero" />
       <Card>
         <div className="rt-filtros">
-          <label className="rt-campo">
-            <span className="rt-campo__etiqueta">Desde</span>
-            <input
-              type="date"
-              className="rt-campo__control"
-              value={desde}
-              max={hasta || undefined}
-              onChange={(e) => setDesde(e.target.value)}
-            />
-          </label>
-          <label className="rt-campo">
-            <span className="rt-campo__etiqueta">Hasta</span>
-            <input
-              type="date"
-              className="rt-campo__control"
-              value={hasta}
-              min={desde || undefined}
-              onChange={(e) => setHasta(e.target.value)}
-            />
-          </label>
+          <Field
+            etiqueta="Desde"
+            type="date"
+            value={desde}
+            max={hasta || undefined}
+            onChange={(e) => setDesde(e.target.value)}
+          />
+          <Field
+            etiqueta="Hasta"
+            type="date"
+            value={hasta}
+            min={desde || undefined}
+            onChange={(e) => setHasta(e.target.value)}
+          />
         </div>
         {!valido ? (
           <p role="alert" className="rt-historial__alerta">

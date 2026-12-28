@@ -593,3 +593,10 @@ a.rt-fila__titulo:hover {
   margin: 2px 0 0;
   white-space: pre-wrap;
 }
+
+/* ------------------------------------------------- accesos del modo de ejemplo */
+.rt-accesos-demo {
+  display: grid;
+  gap: var(--rt-2);
+  width: 100%;
+}

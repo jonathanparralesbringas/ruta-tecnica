@@ -1,5 +1,11 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
-import { crearAlmacenSesion, NOMBRE_ROL, type Rol, type Servicios } from '@ruta/core';
+import {
+  crearAlmacenSesion,
+  NOMBRE_ROL,
+  USUARIOS_DEMO,
+  type Rol,
+  type Servicios,
+} from '@ruta/core';
 import { Button, Card, LoginScreen, Logo } from '@ruta/ui';
 import { Panel } from './Panel';
 import { NuevaClave, PedirEnlace } from './Recuperacion';
@@ -54,6 +60,22 @@ export function App({ servicios, enlace = null }: { servicios: Servicios; enlace
       <LoginScreen
         subtitulo="Panel de coordinación: programa, asigna y controla el trabajo en campo."
         pie={modo === 'demo' ? 'Modo de ejemplo: los datos son ficticios.' : undefined}
+        extra={
+          modo === 'demo' ? (
+            <div className="rt-accesos-demo">
+              {USUARIOS_DEMO.filter((u) => ROLES_PERMITIDOS.includes(u.perfil.rol)).map((u) => (
+                <Button
+                  key={u.userId}
+                  variante="secundario"
+                  bloque
+                  onClick={() => void auth.iniciarSesion(u.email, u.password)}
+                >
+                  Probar como {NOMBRE_ROL[u.perfil.rol].toLowerCase()}
+                </Button>
+              ))}
+            </div>
+          ) : undefined
+        }
         onOlvide={() => setPantalla('olvide')}
         onEntrar={async (email, password) => {
           const r = await auth.iniciarSesion(email, password);

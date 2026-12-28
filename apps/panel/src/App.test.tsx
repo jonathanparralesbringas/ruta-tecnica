@@ -34,6 +34,18 @@ describe('Panel · acceso por rol', () => {
     expect(screen.queryByRole('link', { name: 'Usuarios' })).not.toBeInTheDocument();
   });
 
+  it('en el modo de ejemplo se entra con un botón, sin escribir la contraseña', async () => {
+    render(<App servicios={servicios()} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Probar como supervisor' }));
+    expect(await screen.findByRole('heading', { name: 'Órdenes de trabajo' })).toBeInTheDocument();
+  });
+
+  it('con un Supabase real no aparecen los accesos de ejemplo', async () => {
+    render(<App servicios={{ ...servicios(), modo: 'supabase' }} />);
+    expect(await screen.findByRole('button', { name: 'Entrar' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Probar como/ })).not.toBeInTheDocument();
+  });
+
   it('un administrador ve «Usuarios»', async () => {
     await entrarComo('admin');
     expect(await screen.findByRole('link', { name: 'Usuarios' })).toBeInTheDocument();

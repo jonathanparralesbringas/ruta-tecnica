@@ -210,10 +210,31 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
   ];
   let numeroOrden = 3;
   // Datos de cierre de la orden completada de ejemplo: lo que dejó el técnico en campo.
-  const lamina = (color: string, texto: string) =>
+  const svg = (dibujo: string) =>
     `data:image/svg+xml;utf8,${encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="640" height="480" fill="${color}"/><text x="320" y="250" font-size="36" text-anchor="middle" fill="#24211e" font-family="sans-serif">${texto}</text></svg>`,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480">${dibujo}</svg>`,
     )}`;
+  /** Dibujo de un equipo split: con el filtro sucio (antes) o limpio y encendido (después). */
+  const equipo = (limpio: boolean) => {
+    const rejas = Array.from(
+      { length: 20 },
+      (_, i) => `<path d="M${120 + i * 21} 156v88" stroke="${limpio ? '#c4d4dc' : '#5c4e3e'}"/>`,
+    ).join('');
+    return svg(
+      `<rect width="640" height="480" fill="${limpio ? '#e2dcd0' : '#d4cbbc'}"/><rect y="385" width="640" height="95" fill="#beb2a0"/>` +
+        `<rect x="85" y="125" width="470" height="180" rx="18" fill="#faf9f6" stroke="#96918a" stroke-width="3"/>` +
+        `<rect x="110" y="150" width="420" height="100" rx="7" fill="${limpio ? '#e4eef2' : '#78684f'}"/><g stroke-width="3">${rejas}</g>` +
+        `<rect x="120" y="270" width="310" height="17" rx="6" fill="#6e6c68"/>` +
+        (limpio
+          ? `<rect x="450" y="264" width="72" height="30" rx="5" fill="#232d28"/><text x="486" y="286" font-size="21" text-anchor="middle" fill="#78f0a0" font-family="sans-serif">18°</text>`
+          : ''),
+    );
+  };
+  const FOTO_ANTES = equipo(false);
+  const FOTO_DESPUES = equipo(true);
+  const FIRMA = svg(
+    `<rect width="640" height="480" fill="#fff"/><path d="M90 270c40-150 90-170 70-60s-50 130 10 60 60-90 50-20 40 40 60-10 20 60 50 10 30 60 60 10 40 40 150-20M120 350q200-30 400-20" fill="none" stroke="#24211e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`,
+  );
   const ayer = (h: number, m = 0) => {
     const d = new Date(hoy.getTime() - 86400000);
     d.setHours(h, m, 0, 0);
@@ -224,8 +245,7 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
     tipo: 'foto' | 'firma',
     etiqueta: EvidenciaOrden['etiqueta'],
     hora: string,
-    color: string,
-    texto: string,
+    url: string,
     firmante: string | null = null,
   ): EvidenciaOrden => ({
     id,
@@ -236,8 +256,8 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
     usuarioNombre: 'Carlos Mendoza',
     latitud: -12.0464,
     longitud: -77.0428,
-    url: lamina(color, texto),
-    urlDescarga: lamina(color, texto),
+    url,
+    urlDescarga: url,
   });
   const cierres: Record<
     string,
@@ -280,17 +300,9 @@ export function crearRepositorioDemo(sesion: Sesion): RepositorioDatos {
       ],
       materiales: [{ id: 'm1', nombre: 'Filtro de aire', cantidad: 2, unidad: 'u' }],
       evidencias: [
-        evidenciaDemo('f1', 'foto', 'antes', ayer(9, 10), '#fbe3c8', 'Foto · antes'),
-        evidenciaDemo('f2', 'foto', 'despues', ayer(10, 40), '#ddebdd', 'Foto · después'),
-        evidenciaDemo(
-          'f3',
-          'firma',
-          null,
-          ayer(10, 50),
-          '#ffffff',
-          'Firma del cliente',
-          'Rosa Medina',
-        ),
+        evidenciaDemo('f1', 'foto', 'antes', ayer(9, 10), FOTO_ANTES),
+        evidenciaDemo('f2', 'foto', 'despues', ayer(10, 40), FOTO_DESPUES),
+        evidenciaDemo('f3', 'firma', null, ayer(10, 50), FIRMA, 'Rosa Medina'),
       ],
     },
   };
