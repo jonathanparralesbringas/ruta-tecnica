@@ -4,6 +4,8 @@ Gestión de servicios en campo para empresas de internet, mantenimiento, aire ac
 
 ![Detalle de una orden en el panel](docs/capturas/panel-04-detalle-orden.png)
 
+**[🌐 Probar el panel](https://ruta-tecnica.vercel.app)** · datos ficticios; entra con «Probar como supervisor»
+
 **[▶️ Ver el video (2:20)](https://github.com/JonanParrals/JonanParrals/blob/main/videos/Ruta-Tecnica.mp4)** · en español, con voz y subtítulos
 
 > Proyecto de portafolio hecho como si fuera para una empresa. Todos los datos son ficticios.

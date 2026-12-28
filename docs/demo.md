@@ -22,4 +22,6 @@ Cómo está hecho:
 
 ## Panel en línea
 
-`vercel.json` publica el panel en modo de ejemplo: no se conecta a Supabase y cada visita empieza con los mismos datos ficticios.
+Está en <https://ruta-tecnica.vercel.app>, en modo de ejemplo: no se conecta a Supabase y cada visita empieza con los mismos datos ficticios.
+
+Se sube a mano: construye el panel con `VITE_MODO_DEMO=1` y arrastra a Vercel un ZIP con el contenido de `apps/panel/dist`. `vercel.json` queda listo por si algún día se conecta el repositorio.
