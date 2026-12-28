@@ -6,7 +6,7 @@ La app te muestra tu trabajo del día, te guía paso a paso y **sigue funcionand
 
 ## 1. Instalar
 
-1. Copia `ruta-tecnica-1.0.0.apk` al teléfono (por cable, correo o nube) o descárgalo de la sección «Releases» de GitHub.
+1. Copia `ruta-tecnica-1.0.1.apk` al teléfono (por cable, correo o nube) o descárgalo de la sección «Releases» de GitHub.
 2. Ábrelo. Android pedirá permiso para instalar apps de esta fuente: acéptalo solo para este archivo.
 3. Abre **Ruta Técnica**. Necesita Android 8 o superior.
 
