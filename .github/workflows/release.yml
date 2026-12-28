@@ -23,7 +23,11 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
+      # El servidor ya trae el SDK de Android; con las licencias aceptadas, Gradle descarga lo que falte.
+      - name: Licencias del SDK de Android
+        run: |
+          gestor="$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)"
+          (yes || true) | "$gestor" --licenses > /dev/null
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Datos de la versión
