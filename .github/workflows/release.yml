@@ -69,7 +69,8 @@ jobs:
 
       - name: Verificar la firma
         run: |
-          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs -v ../../apk/ruta-tecnica-${{ steps.version.outputs.nombre }}.apk
+          firmador="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$firmador" verify --print-certs -v ../../apk/ruta-tecnica-${{ steps.version.outputs.nombre }}.apk
 
       - name: Publicar en GitHub
         working-directory: .
