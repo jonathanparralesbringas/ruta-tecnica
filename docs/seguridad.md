@@ -4,16 +4,16 @@ Qué se revisó, qué se encontró y qué quedó.
 
 ## Resultado
 
-| Punto                                   | Resultado                                                                                                                                |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Llaves y contraseñas en el repositorio  | Ninguna. Solo está la llave _publicable_ de Supabase (pública por diseño) y la clave de las cuentas **demo**. La CI lo vuelve a revisar. |
-| Permisos de Android                     | Los mínimos: internet, estado de red, ubicación (solo al llegar y terminar) y avisos. **Sin** permiso de cámara (usa la app de cámara).  |
-| Copia de seguridad y tráfico sin cifrar | `allowBackup=false` y `usesCleartextTraffic=false`.                                                                                      |
-| Datos sensibles en el teléfono          | La sesión se guarda cifrada (`security-crypto`); lo pendiente de enviar vive en la carpeta privada de la app.                            |
-| Entradas                                | Validadas en la app, en el panel y, lo que importa, en la base de datos (largos, estados, rangos de fecha, rutas de archivo).            |
-| Dependencias npm                        | 0 vulnerabilidades (`npm audit`).                                                                                                        |
-| Dependencias Android (130 paquetes)     | 0 avisos conocidos (consulta a OSV de nombre y versión de cada paquete; no se envía nada del proyecto).                                  |
-| Permisos de la base de datos            | Endurecidos (ver abajo) y vigilados por una prueba que recorre todas las tablas y funciones.                                             |
+| Punto                                   | Resultado                                                                                                                                                           |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Llaves y contraseñas en el repositorio  | Ninguna. Solo está la llave _publicable_ de Supabase (pública por diseño) y la clave del **modo de ejemplo**, que funciona sin servidor. La CI lo vuelve a revisar. |
+| Permisos de Android                     | Los mínimos: internet, estado de red, ubicación (solo al llegar y terminar) y avisos. **Sin** permiso de cámara (usa la app de cámara).                             |
+| Copia de seguridad y tráfico sin cifrar | `allowBackup=false` y `usesCleartextTraffic=false`.                                                                                                                 |
+| Datos sensibles en el teléfono          | La sesión se guarda cifrada (`security-crypto`); lo pendiente de enviar vive en la carpeta privada de la app.                                                       |
+| Entradas                                | Validadas en la app, en el panel y, lo que importa, en la base de datos (largos, estados, rangos de fecha, rutas de archivo).                                       |
+| Dependencias npm                        | 0 vulnerabilidades (`npm audit`).                                                                                                                                   |
+| Dependencias Android (130 paquetes)     | 0 avisos conocidos (consulta a OSV de nombre y versión de cada paquete; no se envía nada del proyecto).                                                             |
+| Permisos de la base de datos            | Endurecidos (ver abajo) y vigilados por una prueba que recorre todas las tablas y funciones.                                                                        |
 
 ## Hallazgos y qué se hizo
 
@@ -31,5 +31,5 @@ Qué se revisó, qué se encontró y qué quedó.
 
 - No es una auditoría externa ni una prueba de intrusión.
 - Los avisos de dependencias de Android son los conocidos hoy; conviene repetir la consulta antes de cada entrega.
-- Las cuentas demo existen en el Supabase real con una clave conocida. Es aceptable para un portafolio con datos ficticios; en un uso real se desactivan.
+- Las cuentas demo del Supabase real deben tener una clave distinta de la del modo de ejemplo, que es pública y está en el historial de git. `scripts/seed-demo-users.mjs` rechaza la pública; en las cuentas creadas antes de esa regla hay que cambiarla a mano. En un uso real, estas cuentas se desactivan.
 - El APK de depuración no está ofuscado; el de entrega (Sprint 11) se firma y se compila en modo _release_.

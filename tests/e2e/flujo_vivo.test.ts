@@ -1,16 +1,17 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { CLAVE_DEMO, crearRepositorioSupabase } from '@ruta/core';
+import { crearRepositorioSupabase } from '@ruta/core';
 import { cargarImagenDeRed, generarPdfOrden } from '../../apps/panel/src/pdf';
 
 /**
  * Prueba de punta a punta contra el Supabase real: crear orden, asignar, ejecutar con fotos y firma,
  * completar y generar el PDF. Gasta datos reales (deja una orden «PRUEBA E2E»), por eso no corre sola:
- *   E2E_VIVO=1 SUPABASE_URL=… SUPABASE_KEY=… npx vitest run tests/e2e
+ *   E2E_VIVO=1 SUPABASE_URL=… SUPABASE_KEY=… E2E_CLAVE=… npx vitest run tests/e2e
  */
 const vivo = process.env.E2E_VIVO === '1';
 const URL_ = process.env.SUPABASE_URL ?? '';
 const KEY = process.env.SUPABASE_KEY ?? '';
+const CLAVE = process.env.E2E_CLAVE ?? '';
 
 // PNG de 1×1 píxel.
 const PNG = Uint8Array.from(
@@ -24,7 +25,7 @@ async function sesion(rol: string): Promise<{ c: SupabaseClient; id: string; emp
   const c = createClient(URL_, KEY, { auth: { persistSession: false } });
   const r = await c.auth.signInWithPassword({
     email: `${rol}@demo.rutatecnica.test`,
-    password: CLAVE_DEMO,
+    password: CLAVE,
   });
   if (r.error) throw r.error;
   const id = r.data.user.id;

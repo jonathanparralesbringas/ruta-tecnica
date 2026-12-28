@@ -8,7 +8,7 @@ Gestión de servicios en campo para empresas de internet, mantenimiento, aire ac
 
 ## Estado: versión 1.0
 
-Los 11 sprints del plan están construidos (`CHANGELOG.md` resume lo que hace la versión). Se probaron en un teléfono real los sprints 1 a 5; los sprints 6 a 11 pasaron todas las pruebas automáticas (ver abajo) y están a la espera de la prueba en teléfono. Plan completo de épicas e historias: `../Sprints y Epicas - App de Tecnicos v2 (Kotlin).xlsx`.
+Los 11 sprints del plan están construidos (`CHANGELOG.md` resume lo que hace la versión). El recorrido principal se probó en un teléfono real: iniciar sesión, ejecutar una orden completa y completar otra en modo avión que se envía al volver la señal. El resto está cubierto por las pruebas automáticas (ver [Calidad](#calidad)).
 
 ## Qué hace
 
@@ -61,9 +61,9 @@ copy .env.example apps\panel\.env.local
 npm run dev:panel    # http://localhost:5174
 ```
 
-Con `VITE_MODO_DEMO=1` (por defecto en `.env.example`) funciona con datos ficticios en memoria. Usuarios: `tecnico@`, `supervisor@` y `admin@` `demo.rutatecnica.test`; la contraseña está en `packages/core/src/auth-demo.ts`.
+Con `VITE_MODO_DEMO=1` (por defecto en `.env.example`) funciona con datos ficticios en memoria. Usuarios: `tecnico@`, `supervisor@` y `admin@` `demo.rutatecnica.test`; la contraseña está en `packages/core/src/auth-demo.ts` y solo sirve en este modo.
 
-**Con Supabase de verdad:** crea un proyecto, aplica `supabase/migrations/*.sql` en orden, crea los usuarios con `node scripts/seed-demo-users.mjs`, carga `supabase/seed.sql`, deja `VITE_MODO_DEMO` vacío y completa `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`.
+**Con Supabase de verdad:** crea un proyecto, aplica `supabase/migrations/*.sql` en orden, crea los usuarios con `node scripts/seed-demo-users.mjs` (te pide una contraseña propia en `DEMO_PASSWORD`), carga `supabase/seed.sql`, deja `VITE_MODO_DEMO` vacío y completa `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`.
 
 **App Android** (JDK 17 o superior y Android SDK):
 

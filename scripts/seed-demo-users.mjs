@@ -1,6 +1,8 @@
 // Crea una empresa de ejemplo y tres usuarios (técnico, supervisor, administrador) en TU proyecto de Supabase.
-// Uso:  SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/seed-demo-users.mjs
+// Uso:  SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... DEMO_PASSWORD=... node scripts/seed-demo-users.mjs
+// DEMO_PASSWORD la eliges tú (12 caracteres o más) y no puede ser la del modo de ejemplo, que es pública.
 // La llave de servicio da control total: úsala solo en tu equipo, nunca en las apps ni en el repositorio.
+import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 
 const url = process.env.SUPABASE_URL;
@@ -10,7 +12,14 @@ if (!url || !llave) {
   process.exit(1);
 }
 
-const CLAVE = process.env.DEMO_PASSWORD ?? 'Demo-2026!';
+const CLAVE = process.env.DEMO_PASSWORD ?? '';
+const fuente = readFileSync(new URL('../packages/core/src/auth-demo.ts', import.meta.url), 'utf8');
+const publica = /CLAVE_DEMO = '([^']+)'/.exec(fuente)?.[1];
+if (CLAVE.length < 12 || !publica || CLAVE === publica) {
+  console.error('Define DEMO_PASSWORD: 12 caracteres o más y distinta de la del modo de ejemplo.');
+  process.exit(1);
+}
+
 const admin = createClient(url, llave, { auth: { persistSession: false } });
 
 const { data: empresa, error: e1 } = await admin

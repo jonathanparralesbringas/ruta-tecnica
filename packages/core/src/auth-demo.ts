@@ -2,7 +2,10 @@ import { validarClaveNueva } from './datos/validacion';
 import type { Perfil, ResultadoAuth, ResultadoSimple, ServicioAuth, Sesion } from './tipos';
 import { MENSAJES, validarCorreo, validarCredenciales } from './validacion';
 
-/** Cuentas de ejemplo para trabajar sin servidor. Son datos ficticios de desarrollo. */
+/**
+ * Cuentas de ejemplo para trabajar sin servidor. Son datos ficticios de desarrollo.
+ * Esta contraseña es pública: solo sirve en el modo de ejemplo y nunca debe usarse en un Supabase real.
+ */
 export const CLAVE_DEMO = 'Demo-2026!';
 
 export const USUARIOS_DEMO: ReadonlyArray<Sesion & { password: string }> = [

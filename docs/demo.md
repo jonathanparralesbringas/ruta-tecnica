@@ -4,7 +4,7 @@
 
 `supabase/seed.sql` crea una empresa ficticia lista para mostrar: 5 clientes, 7 sitios (uno sin coordenadas, a propósito), 4 tipos de servicio con checklist y **10 órdenes en todos los estados** (completadas, en ejecución, asignadas, pendientes y una cancelada) con bitácora, materiales, un incidente atendido y comentarios. Las fechas son relativas a hoy, así la agenda siempre se ve viva.
 
-1. `SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… node scripts/seed-demo-users.mjs` (crea los tres usuarios).
+1. `SUPABASE_URL=… SUPABASE_SERVICE_ROLE_KEY=… DEMO_PASSWORD=… node scripts/seed-demo-users.mjs` (crea los tres usuarios). La contraseña la eliges tú, de 12 caracteres o más; el script rechaza la del modo de ejemplo porque es pública.
 2. Pega `supabase/seed.sql` en el editor SQL de Supabase y ejecútalo. Se puede correr otra vez: si ya están los datos, no hace nada.
 3. `tests/db/seed_demo.test.ts` comprueba que el script produce justo lo anterior.
 
